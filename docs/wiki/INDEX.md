@@ -62,7 +62,7 @@ instructions are mandatory for all future agents.
 | Offline storage management | Implemented for per-area/total bytes and overlap-safe delete, with per-area source chips and a details popup; the saved-areas list is drag-to-reorder and the order both persists and drives which area renders on top |
 | Long-term offline maps | On-device vector→raster conversion uses pure-Dart `vector_tile_renderer`, crisp parent over-rendering above source z14 through selectable z16, English-preferring labels, trail emphasis, and peak labels; native MapLibre rendering and a hosted production source remain unimplemented |
 | Topographic offline maps | Implemented only for converted-vector areas: Terrarium is fetched during conversion at z10-z13, rendered in memory into labeled contours + subdued hillshade (z13 parent reused with progressively reduced overlay opacity for deeper output), and baked into the final PNG. Raw elevation and overlays are never stored; online/raster maps make no separate elevation requests. The removed runtime overlay/cache/downloader is cleaned up once on startup. Converted maps credit both sources. Not device-verified; visual quality, conversion speed, memory, battery, and storage need physical-device validation |
-| Open-source project health | Contribution, conduct, support, privacy, and security policies; CODEOWNERS; issue/PR templates; Dependabot; SHA-pinned Actions; and version-pinned PR/release workflows are configured. Private vulnerability reporting, dependency alerts/security updates, secret scanning, and push protection are enabled. Push CI and Pages pass; PR dependency review/provenance remain unexercised and `main` is not protected |
+| Open-source project health | Contribution, conduct, support, privacy, and security policies; CODEOWNERS; issue/PR templates; Dependabot; SHA-pinned Actions; a manual-only test workflow; and a version-pinned signed release workflow are configured. Private vulnerability reporting, dependency alerts/security updates, secret scanning, and push protection are enabled. Push CI and Pages pass; PR dependency review/provenance remain unexercised and `main` is not protected |
 | Automated validation | On 2027-01-01, the unreleased main-map run view passed 379 local tests and full analysis. On 2026-09-28, v1.4.7 passed 375 local tests, 107-file formatting, full analysis, hosted CI/CodeQL, both release builds, and independent checksum/signature/provenance/latest-link checks. No mobile install, live map-provider probe, outdoor verification, or iOS runtime test occurred. |
 
 Detailed evidence belongs in
@@ -138,8 +138,7 @@ is not an in-place update for the permanent-signed release.
 5. Add free-space checks, orphan cleanup, and explicit database migrations.
 6. Secure an independent signing-key backup, then verify a data-preserving
   upgrade from `v1.2.2` to `v1.4.0` on a physical Android device.
-7. Require the verified CI check on `main`, verify dependency review on a pull
-  request, and decide whether to publish an SBOM/dependency-license inventory.
+7. Decide whether to publish an SBOM/dependency-license inventory.
 
 Do not implement production bulk download against the public
 `tile.openstreetmap.org` standard tile service.

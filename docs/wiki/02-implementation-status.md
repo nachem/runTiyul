@@ -553,7 +553,7 @@ connected, and no APK was installed, app data reset, or release published.
 | Download crash recovery | Implemented and unit-tested | Areas left `downloading` after restart become `paused` and resumable. |
 | Free-space check/orphan cleanup | Not implemented | The app does not yet show available device bytes or reconcile orphaned files. |
 | Product documentation | Implemented | Requirements, architecture, AI instructions, local debugging, current status, privacy, security, support, and contribution expectations are documented and linked from the README. |
-| Open-source project health | Implemented; hosted push CI verified | The repository has a Code of Conduct with a usable confidential contact, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md`, `SUPPORT.md`, CODEOWNERS, structured bug/feature forms, a pull-request template, weekly Dependabot coverage, and pull-request CI for format/analyze/test plus dependency review. External Actions are SHA-pinned, checkout credentials are not persisted, and release builds pin Flutter 3.44.6 and are configured to publish checksums plus GitHub provenance attestations. GitHub private vulnerability reporting, Dependabot alerts/security updates, secret scanning, and secret push protection are enabled. Push CI and Pages passed for commit `87290ca`; PR dependency review and release provenance remain unexercised. No branch protection/ruleset or published release SBOM exists. |
+| Open-source project health | Implemented; hosted push CI verified | The repository has a Code of Conduct with a usable confidential contact, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md`, `SUPPORT.md`, CODEOWNERS, structured bug/feature forms, a pull-request template, weekly Dependabot coverage, and pull-request CI for format/analyze/test plus dependency review (since 2027-01-01 the test workflow is manual-only and dependency review is removed). External Actions are SHA-pinned, checkout credentials are not persisted, and release builds pin Flutter 3.44.6 and are configured to publish checksums plus GitHub provenance attestations. GitHub private vulnerability reporting, Dependabot alerts/security updates, secret scanning, and secret push protection are enabled. Push CI and Pages passed for commit `87290ca`; PR dependency review and release provenance remain unexercised. No branch protection/ruleset or published release SBOM exists. |
 
 ## 3. Source architecture
 
@@ -1147,6 +1147,5 @@ memory under sustained conversion, and Android data-sync timeout explicitly.
 5. Add database migration tests before changing schema version.
 6. Secure an independent signing backup, then verify a data-preserving Android
   upgrade from `v1.2.2` to `v1.4.0` on a physical device.
-7. Protect `main` with the now-verified CI check, verify dependency review on a
-  pull request, and decide whether to publish an SBOM/dependency-license
+7. Decide whether to publish an SBOM/dependency-license
   inventory.
