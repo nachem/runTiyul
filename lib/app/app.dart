@@ -136,13 +136,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       animation: widget.store,
       builder: (context, _) {
         final pages = [
-          MapScreen(store: widget.store),
+          MapScreen(
+            store: widget.store,
+            onShowRunControls: () => _selectDestination(2),
+          ),
           RoutesScreen(
             store: widget.store,
             onShowMap: () => _selectDestination(0),
             onStart: () => _selectDestination(2),
           ),
-          RecordScreen(store: widget.store),
+          RecordScreen(
+            store: widget.store,
+            onShowMap: () => _selectDestination(0),
+          ),
           ActivitiesScreen(store: widget.store),
           OfflineMapsScreen(
             store: widget.store,

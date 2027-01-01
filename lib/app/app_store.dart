@@ -487,6 +487,27 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the main map should present the ongoing run. Previewing an offline
+  /// area or choosing a different route temporarily takes the map over.
+  bool get mapShowsActiveRun {
+    final activity = activeActivity;
+    if (activity == null || focusedOfflineArea != null) return false;
+    return selectedRoute == null || selectedRoute!.id == activity.routeId;
+  }
+
+  /// Returns the main map to the ongoing run. Changes presentation only; the
+  /// recording and its navigation state are untouched.
+  void showActiveRunOnMap() {
+    final activity = activeActivity;
+    if (activity == null) return;
+    selectedRoute = routes
+        .where((route) => route.id == activity.routeId)
+        .firstOrNull;
+    focusedOfflineArea = null;
+    _restoreMapModeAfterOfflinePreview();
+    notifyListeners();
+  }
+
   void focusOfflineArea(OfflineArea? area) {
     focusedOfflineArea = area;
     if (area == null) _restoreMapModeAfterOfflinePreview();

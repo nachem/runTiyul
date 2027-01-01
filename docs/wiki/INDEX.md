@@ -1,6 +1,6 @@
 # RunTiyul Wiki Index
 
-Last reviewed: 2026-09-28<br>
+Last reviewed: 2027-01-01<br>
 Current milestone: MVP hardening and physical-device verification  
 Overall implementation status: functional Android-verified MVP; production provider and iOS verification remain
 
@@ -49,6 +49,7 @@ instructions are mandatory for all future agents.
 | GPS activity recording | Delayed fixes use elapsed-time-aware plausibility, five-minute gaps start a zero-distance segment, and stream failure durably pauses recording with an error. Analyzer/unit/SQLite-workflow-tested; Android Battery Saver and background behavior remain physical-device unverified. |
 | Visual route navigation | Trail-follow creation and connected whole-route snapping for manual/GPX routes; bounded junction-artifact cleanup; strict mapped-way forward recovery; exact-angle advance/apex, U-turn, consecutive-turn, and overshoot-tolerant guidance; overlap-aware monotonic distance/time progress; Tone + voice/Voice/Tones/Haptics modes; and audio-focus release are implemented and analyzer/unit/widget-tested. Published v1.4.7 adds explicit Home/start and map-selected same-route return guidance, with free-run breadcrumb reversal; the override is transient and never changes saved records. Live GPS/heading, recovery geometry, camera, audio/media, and background behavior remain physical-device unverified; visual progress percentage remains. |
 | Recording map tracking | Persisted Follow position and North up / Running direction controls use quality-filtered course and atomic, zoom-preserving camera updates. One-finger pan disables Follow; pinch/double-tap zoom and rotation retain it. Analyzer/unit/widget-tested, not physical-device verified. |
+| Live run on the main map | Implemented, unreleased: **Full map** or the Map tab shows the active route, track, guidance, and position at full size with a compact run panel; recording is unaffected. Widget-tested with synthetic GPS, not physical-device verified. |
 | Route creation performance | Follow trails uses bounded local z14 loads and candidate routing. Distant taps retain explicit direct connections rather than fetching an unbounded corridor or being rejected. Graphs build lazily, endpoint splits are bounds-filtered, and display simplification preserves saved geometry. Analyzer/unit/widget-tested; long-route phone profiling remains. |
 | Activity history | Implemented and emulator verified |
 | Activity GPX export | Implemented and serialization-tested; native save dialog unverified |
@@ -62,7 +63,7 @@ instructions are mandatory for all future agents.
 | Long-term offline maps | On-device vector→raster conversion uses pure-Dart `vector_tile_renderer`, crisp parent over-rendering above source z14 through selectable z16, English-preferring labels, trail emphasis, and peak labels; native MapLibre rendering and a hosted production source remain unimplemented |
 | Topographic offline maps | Implemented only for converted-vector areas: Terrarium is fetched during conversion at z10-z13, rendered in memory into labeled contours + subdued hillshade (z13 parent reused with progressively reduced overlay opacity for deeper output), and baked into the final PNG. Raw elevation and overlays are never stored; online/raster maps make no separate elevation requests. The removed runtime overlay/cache/downloader is cleaned up once on startup. Converted maps credit both sources. Not device-verified; visual quality, conversion speed, memory, battery, and storage need physical-device validation |
 | Open-source project health | Contribution, conduct, support, privacy, and security policies; CODEOWNERS; issue/PR templates; Dependabot; SHA-pinned Actions; and version-pinned PR/release workflows are configured. Private vulnerability reporting, dependency alerts/security updates, secret scanning, and push protection are enabled. Push CI and Pages pass; PR dependency review/provenance remain unexercised and `main` is not protected |
-| Automated validation | On 2026-09-28, v1.4.7 passed 375 local tests, 107-file formatting, full analysis, hosted CI/CodeQL, both release builds, and independent checksum/signature/provenance/latest-link checks. No mobile install, live map-provider probe, outdoor verification, or iOS runtime test occurred. |
+| Automated validation | On 2027-01-01, the unreleased main-map run view passed 379 local tests and full analysis. On 2026-09-28, v1.4.7 passed 375 local tests, 107-file formatting, full analysis, hosted CI/CodeQL, both release builds, and independent checksum/signature/provenance/latest-link checks. No mobile install, live map-provider probe, outdoor verification, or iOS runtime test occurred. |
 
 Detailed evidence belongs in
 [Implemented Details and Current Status](02-implementation-status.md).

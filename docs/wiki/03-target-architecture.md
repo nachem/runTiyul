@@ -284,6 +284,11 @@ and a reliable moving heading. A small forward preference may bridge a missed
 turnaround fix when heading is absent, but must not permit an arbitrary jump to
 a distant crossing or return leg.
 
+`ActiveRunMap` and `ActiveRunGuidance` are shared by the Record tab and the
+main map (NAV-012). They only read `AppStore` run state;
+`AppStore.mapShowsActiveRun` decides whether the main map presents the run or a
+temporarily selected route/offline preview.
+
 `NavigationBackPlanner` owns explicit NAV-011 overrides. It slices the same
 saved route between the runner's progress-aware projection and a route target,
 in either direction; without a selected route it reverses accepted persisted
