@@ -110,7 +110,7 @@ class OnlineRouteService {
   static const _cyclingRoutes = 'bicycle|mtb';
   static const _header = '[out:json][timeout:30][maxsize:134217728];';
 
-  static const _headers = {'User-Agent': 'RunTiyul/1.4'};
+  static const _headers = {'User-Agent': 'Runy/1.4'};
   static const _tooShort = ValidationFailure('Enter at least two characters.');
   static const _unreadable = ParsingFailure(
     'The search server sent an unreadable answer.',

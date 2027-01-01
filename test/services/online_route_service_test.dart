@@ -65,7 +65,7 @@ void main() {
       final routes = (await service.routesInArea(_area)).valueOrNull!;
 
       expect(sent.bodyFields['data'], contains('(31.70000,35.00000,31.85000'));
-      expect(sent.headers['User-Agent'], contains('RunTiyul'));
+      expect(sent.headers['User-Agent'], 'Runy/1.4');
       expect(routes.map((route) => route.name), [
         'Blue trail 9340',
         'Far loop',
