@@ -209,6 +209,13 @@ both platform builds and publication. Independent public checksum, Android
 identity/signature, provenance, and latest-link verification passed. No physical
 device was installed or tested. The tag remains fixed at that source commit.
 
+### v1.4.8 candidate
+
+On 2027-01-01 the workspace version advanced to `1.4.8+18` with
+[authored notes](releases/v1.4.8.md). Formatting, analysis, and all 379 tests
+passed locally. Since hosted tests are now manual-only, no hosted CI run gates
+this tag; the release workflow still verifies metadata, signature, and identity.
+
 ### Local 1.4.1 build
 
 On 2026-09-22 the workspace version was advanced to `1.4.1+11` with
