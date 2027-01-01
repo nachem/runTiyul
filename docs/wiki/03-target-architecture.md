@@ -364,8 +364,9 @@ zoom, retaining any further zoom adjustment made while the fix is pending.
 - Fastest distances: shortest time for the distance anywhere in the run. A step
   faster than 12 m/s and longer than 20 m is a GPS jump or movement while
   paused; speeds and fastest distances never span it.
-- Elevation gain: positive changes after accuracy checks and smoothing; missing
-  altitude yields unavailable, not zero.
+- Height profile, ascent, and descent: evenly spaced, smoothed heights; climbs
+  count between turning points at least 3 m apart (5 m for GPS altitude).
+  Missing altitude yields unavailable, not zero.
 - Route progress: nearest plausible route segment with monotonic forward bias;
   configurable distance/time milestones fire only while on route.
 - Off-route: distance to route exceeds threshold for a sustained duration and
@@ -621,6 +622,8 @@ Topographic data rules for the implemented raster renderer:
 - Converted-vector areas may fetch Terrarium only inside the conversion
   workflow. Decode, contour/hillshade rendering, and parent-tile reuse remain
   in memory; only the final composited PNG enters `TileStore` and SQLite.
+- Height profiles (`RTE-015`) may look up Terrarium heights along one route or
+  run, never in Offline mode. Only the sampled heights are kept, not tiles.
 - Terrain attribution is retained alongside basemap attribution even though raw
   terrain files are discarded.
 

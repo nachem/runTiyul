@@ -11,6 +11,7 @@ import '../../core/units/formatters.dart';
 import '../../models/trail_route.dart';
 import '../../services/online_route_service.dart';
 import '../../services/tile_store.dart';
+import '../elevation/elevation_profile_card.dart';
 import '../map/trail_map.dart';
 
 /// Searches OpenStreetMap for marked routes in the map area, or for routes,
@@ -26,6 +27,7 @@ class OnlineRoutesScreen extends StatefulWidget {
 
 class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
   final _query = TextEditingController();
+  final _highlight = ValueNotifier<LatLng?>(null);
   late final GeoBounds? _startBounds = widget.store.visibleMapBounds;
   GeoBounds? _visibleBounds;
 
@@ -51,6 +53,7 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
   @override
   void dispose() {
     _query.dispose();
+    _highlight.dispose();
     super.dispose();
   }
 
@@ -255,6 +258,7 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
                 initialCenter: _startBounds?.center,
                 initialZoom: _startZoom,
                 autoFit: true,
+                highlight: _highlight,
                 onVisibleBoundsChanged: (bounds) => _visibleBounds = bounds,
               ),
             ),
@@ -397,6 +401,12 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        ElevationProfileCard(
+          subject: preview,
+          load: () => widget.store.routeElevation(preview, saved: false),
+          highlight: _highlight,
         ),
       ],
     );

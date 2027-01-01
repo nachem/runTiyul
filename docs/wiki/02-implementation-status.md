@@ -46,6 +46,35 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
+### 2027-01-01 height profiles (unreleased)
+
+**RTE-015:** route details, activity details, and the online route preview show
+a height profile with ascent, descent, lowest, and highest. Touching the chart
+marks that place on the map. On activity details it replaces the former
+**Elevation gain** figure, which summed raw GPS altitude.
+
+- `elevation_profile.dart` samples a path every 20 m (at most 2,000 samples),
+  smooths it, and counts climbs of at least 3 m (5 m for GPS altitude).
+- `elevation_profile_service.dart` uses heights from the route file when they
+  cover it. Otherwise it looks them up in the same Terrarium tiles used for
+  offline contours, at z13 or coarser so that one profile needs at most 48
+  tiles. Runs prefer terrain heights and fall back to recorded GPS altitude.
+- Looked-up heights are kept in `elevation_profiles/`, one file for each route
+  or run, without coordinates, and deleted with it. Saving a route or finishing
+  a run online fetches them in the background. No schema change.
+
+Validated with synthetic unit and widget tests, and on 2027-01-01 with live
+terrain tiles from a development machine: Masada's east slope rose from -281 m
+to 46 m, and the sampled Mount Tabor summit was 561 m (surveyed 575 m). Not run
+on a phone.
+
+Limitations: terrain heights have about 15-30 m horizontal detail, so sharp
+summits read slightly low and bridges or tunnels follow the ground. The Dead
+Sea shore read -394 m, above its current level. The live gain on the recording
+screen still comes from GPS and can differ from the finished profile. Routes
+saved before this version need one online opening before their profile works
+offline.
+
 ### 2027-01-01 online route search (v1.4.8 candidate)
 
 **Find routes online** opens from the Map and Routes screens. It searches
@@ -70,8 +99,7 @@ routes, three downloaded as single continuous lines, and name searches returned
 results. The main server was busy for 3 of 5 route requests; the backup answered
 each. Not run on a phone.
 
-Limitations: only routes mapped in OpenStreetMap are found; they carry no
-elevation; a national trail split into child routes may appear only as its
+Limitations: only routes mapped in OpenStreetMap are found; a national trail split into child routes may appear only as its
 sections; both route servers are volunteer-run without guaranteed availability;
 and Nominatim's policy expects apps to be able to switch service on request,
 which here needs an app update.
@@ -993,6 +1021,7 @@ Earlier dated entries below remain historical evidence:
 
 | Command | Result |
 | --- | --- |
+| Height profiles (2027-01-01) | All 429 tests passed, 125-file formatting was unchanged, and `flutter analyze --no-pub` reported no issues. Live terrain tiles were checked from a development machine; no build or device validation. |
 | Activity statistics (2027-01-01) | All 407 tests passed, 119-file formatting was unchanged, and `flutter analyze --no-pub` reported no issues. Synthetic runs only; no build, device, or live GPS validation. |
 | Live run on the main map (2027-01-01) | All 379 tests passed and `flutter analyze --no-pub` reported no issues. Local only; no build, device, or live GPS validation. |
 | Public `v1.4.7+17` return-guidance release (2026-09-28) | All 375 tests, 107-file formatting, and full analysis passed. Tagged commit `f77c3db` passed CI `36427633897` and CodeQL `36427632478`. Release run `36427901900` passed signed Android identity/build, unsigned iOS packaging, checksums, provenance, and publication. Public APK (62,954,444 bytes) and IPA (16,072,739 bytes) independently match the manifest and GitHub digests. Android SDK inspection verifies the permanent certificate and `1.4.7+17`; both attestations verify the exact tag/workflow; stable latest URLs match. No mobile installation, outdoor GPS, or iOS runtime test occurred. |

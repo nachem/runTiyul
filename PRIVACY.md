@@ -64,6 +64,12 @@ The exact services depend on the configured provider and selected map layer;
 the current built-in options are documented in the
 [implementation status](docs/wiki/02-implementation-status.md).
 
+A height profile without heights of its own requests elevation tiles covering
+the route or run from Amazon Web Services (`s3.amazonaws.com`). This happens
+when you save or preview a route, finish a run, or open its details, and never
+in Offline mode. The heights are then kept on the device, without coordinates,
+until the route or run is deleted.
+
 When you use **Find routes online**, the map area or the name you typed, with the
 approximate map location, is sent to public OpenStreetMap search servers
 (`overpass.private.coffee`, `ovp.dresel.systems`, and

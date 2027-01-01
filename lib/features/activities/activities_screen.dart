@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../app/app_store.dart';
 import '../../core/units/formatters.dart';
 import '../../models/run_activity.dart';
+import '../elevation/elevation_profile_card.dart';
 import '../map/trail_map.dart';
 import 'activity_statistics_view.dart';
 
@@ -69,7 +71,7 @@ class ActivitiesScreen extends StatelessWidget {
   }
 }
 
-class ActivityDetailScreen extends StatelessWidget {
+class ActivityDetailScreen extends StatefulWidget {
   const ActivityDetailScreen({
     super.key,
     required this.store,
@@ -78,6 +80,22 @@ class ActivityDetailScreen extends StatelessWidget {
 
   final AppStore store;
   final RunActivity activity;
+
+  @override
+  State<ActivityDetailScreen> createState() => _ActivityDetailScreenState();
+}
+
+class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
+  final _highlight = ValueNotifier<LatLng?>(null);
+
+  AppStore get store => widget.store;
+  RunActivity get activity => widget.activity;
+
+  @override
+  void dispose() {
+    _highlight.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +147,7 @@ class ActivityDetailScreen extends StatelessWidget {
               track: activity.samples.map((sample) => sample.latLng).toList(),
               showControls: true,
               autoFit: true,
+              highlight: _highlight,
             ),
           ),
           Expanded(
@@ -136,11 +155,13 @@ class ActivityDetailScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                ActivityStatisticsView(activity: activity),
-                const SizedBox(height: 24),
-                ActivitySummaryTile(
-                  label: 'Elevation gain',
-                  value: '${activity.elevationGainMeters.round()} m',
+                ActivityStatisticsView(
+                  activity: activity,
+                  heightProfile: ElevationProfileCard(
+                    subject: activity,
+                    load: () => store.activityElevation(activity),
+                    highlight: _highlight,
+                  ),
                 ),
               ],
             ),

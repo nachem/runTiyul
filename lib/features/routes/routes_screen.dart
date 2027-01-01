@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -11,6 +12,7 @@ import '../../models/trail_route.dart';
 import '../../services/trail_network.dart';
 import '../../services/trail_router.dart';
 import '../../services/tile_store.dart';
+import '../elevation/elevation_profile_card.dart';
 import 'online_routes_screen.dart';
 import 'route_editor_draft.dart';
 import '../map/trail_map.dart';
@@ -774,7 +776,7 @@ class _ManualRouteEditorState extends State<ManualRouteEditor> {
   }
 }
 
-class RouteDetailScreen extends StatelessWidget {
+class RouteDetailScreen extends StatefulWidget {
   const RouteDetailScreen({
     super.key,
     required this.store,
@@ -785,6 +787,23 @@ class RouteDetailScreen extends StatelessWidget {
   final AppStore store;
   final TrailRoute route;
   final VoidCallback onStart;
+
+  @override
+  State<RouteDetailScreen> createState() => _RouteDetailScreenState();
+}
+
+class _RouteDetailScreenState extends State<RouteDetailScreen> {
+  final _highlight = ValueNotifier<LatLng?>(null);
+
+  AppStore get store => widget.store;
+  TrailRoute get route => widget.route;
+  VoidCallback get onStart => widget.onStart;
+
+  @override
+  void dispose() {
+    _highlight.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -904,6 +923,23 @@ class RouteDetailScreen extends StatelessWidget {
                     routes: store.routes,
                     showControls: true,
                     autoFit: true,
+                    highlight: _highlight,
+                  ),
+                ),
+                // A fixed height, so the map keeps its size and fit when the
+                // heights arrive.
+                SizedBox(
+                  height: math.min(
+                    270,
+                    MediaQuery.sizeOf(context).height * 0.35,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: ElevationProfileCard(
+                      subject: displayedRoute,
+                      load: () => store.routeElevation(displayedRoute),
+                      highlight: _highlight,
+                    ),
                   ),
                 ),
                 Padding(

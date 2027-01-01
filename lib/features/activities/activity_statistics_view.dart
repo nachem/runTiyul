@@ -8,9 +8,16 @@ import 'speed_chart.dart';
 
 /// Pace, speed, lap, and best-effort statistics of a finished or ongoing run.
 class ActivityStatisticsView extends StatefulWidget {
-  const ActivityStatisticsView({super.key, required this.activity});
+  const ActivityStatisticsView({
+    super.key,
+    required this.activity,
+    this.heightProfile,
+  });
 
   final RunActivity activity;
+
+  /// Shown between the speed chart and the laps, which can be a long list.
+  final Widget? heightProfile;
 
   @override
   State<ActivityStatisticsView> createState() => _ActivityStatisticsViewState();
@@ -82,6 +89,11 @@ class _ActivityStatisticsViewState extends State<ActivityStatisticsView> {
           _Section(
             title: 'Pace and speed',
             child: SpeedChart(points: statistics.speedSeries),
+          ),
+        if (widget.heightProfile case final heightProfile?)
+          Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: heightProfile,
           ),
         if (laps.isNotEmpty)
           _Section(

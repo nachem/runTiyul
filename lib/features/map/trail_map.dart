@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -49,6 +50,7 @@ class TrailMap extends StatefulWidget {
     this.courseDegrees,
     this.onFollowCurrentLocationChanged,
     this.onOrientationModeChanged,
+    this.highlight,
   });
 
   final AppStore store;
@@ -108,6 +110,10 @@ class TrailMap extends StatefulWidget {
   final double? courseDegrees;
   final ValueChanged<bool>? onFollowCurrentLocationChanged;
   final ValueChanged<MapOrientationMode>? onOrientationModeChanged;
+
+  /// A place to mark while the user explores it elsewhere, such as on a height
+  /// profile. Changes redraw only the marker, not the map.
+  final ValueListenable<LatLng?>? highlight;
 
   @override
   State<TrailMap> createState() => _TrailMapState();
@@ -945,6 +951,30 @@ class _TrailMapState extends State<TrailMap> {
                     ),
                   ),
                 ],
+              ),
+            if (widget.highlight case final highlight?)
+              ValueListenableBuilder(
+                valueListenable: highlight,
+                builder: (context, point, _) => MarkerLayer(
+                  markers: [
+                    if (point != null)
+                      Marker(
+                        key: const ValueKey('map-highlight-marker'),
+                        point: point,
+                        width: 22,
+                        height: 22,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary,
+                            shape: BoxShape.circle,
+                            border: const Border.fromBorderSide(
+                              BorderSide(color: Colors.white, width: 3),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             if (widget.recoveryPath.length > 1)
               MarkerLayer(
