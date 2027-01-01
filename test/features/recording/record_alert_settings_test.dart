@@ -114,6 +114,50 @@ void main() {
     );
   });
 
+  testWidgets('NAV-008 runner can turn announcing every bend on', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final store = await tester.runAsync(
+      () => AppStore.forTesting(
+        repository: repository,
+        tileStore: tileStore,
+        mapProvider: _config,
+      ),
+    );
+    if (store == null) fail('AppStore setup did not complete');
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AlertSettingsSheet(store: store)),
+      ),
+    );
+
+    final toggle = find.byKey(const ValueKey('announce-every-bend'));
+    await tester.ensureVisible(toggle);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+    await tester.ensureVisible(find.text('Junction alert'));
+    await tester.tap(find.text('Junction alert'));
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(toggle).onChanged, isNull);
+
+    await tester.ensureVisible(find.text('Save alerts'));
+    await tester.tap(find.text('Save alerts'));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    expect(store.navAlertConfig.bendsEnabled, isTrue);
+    expect(store.navAlertConfig.junctionEnabled, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('NAV-011 runner can choose and cancel a route-point return', (
     tester,
   ) async {

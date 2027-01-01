@@ -2,6 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/geo/distance.dart';
 import '../core/geo/polyline_snap.dart';
+import 'route_choice_map.dart';
 
 enum ManeuverKind {
   straight,
@@ -61,9 +62,14 @@ class RouteManeuverPlanner {
   final double mergeDistanceMeters;
   final GeoDistance distance;
 
+  /// Plans the maneuvers along [route].
+  ///
+  /// With [choices], bends where the map shows no other way to take are left
+  /// out. Straight-on [junctions] are always kept.
   List<RouteManeuver> plan(
     List<LatLng> route, {
     List<LatLng> junctions = const [],
+    RouteChoiceMap? choices,
   }) {
     if (route.length < 2) return const [];
     final routeLength = distance.pathLengthMeters(route);
@@ -128,7 +134,14 @@ class RouteManeuverPlanner {
         ),
       );
     }
-    return merged;
+    if (choices == null) return merged;
+    return merged
+        .where(
+          (maneuver) =>
+              maneuver.turnDegrees.abs() < minimumGeometryTurnDegrees ||
+              !choices.isOnlyWayOnward(route, maneuver.point),
+        )
+        .toList(growable: false);
   }
 
   bool _canSampleTurn(double along, double routeLength) =>

@@ -436,6 +436,7 @@ void main() {
         offRouteReminderSeconds: 35,
         junctionEnabled: false,
         junctionMeters: 40,
+        bendsEnabled: true,
         progressEnabled: true,
         progressIntervalMode: ProgressIntervalMode.time,
         progressDistanceMeters: 2000,
@@ -452,6 +453,7 @@ void main() {
     expect(config.offRouteReminderSeconds, 35);
     expect(config.junctionEnabled, isFalse);
     expect(config.junctionMeters, 40);
+    expect(config.bendsEnabled, isTrue);
     expect(config.progressEnabled, isTrue);
     expect(config.progressIntervalMode, ProgressIntervalMode.time);
     expect(config.progressDistanceMeters, 2000);

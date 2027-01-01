@@ -29,6 +29,7 @@ import '../services/navigation_back_planner.dart';
 import '../services/navigation_monitor.dart';
 import '../services/offline_download_service.dart';
 import '../services/online_route_service.dart';
+import '../services/route_choice_map.dart';
 import '../services/route_geometry_cleaner.dart';
 import '../services/route_trail_builder.dart';
 import '../services/tile_store.dart';
@@ -246,6 +247,7 @@ class AppStore extends ChangeNotifier {
   List<LatLng> _plannedNavRoute = const [];
   List<LatLng> _navRoute = const [];
   List<LatLng> _navJunctions = const [];
+  RouteChoiceMap? _navChoices;
   TrailNetwork _navTrailNetwork = const TrailNetwork([]);
   ForwardRouteRecoveryResult? _activeForwardRecovery;
   DateTime? _lastForwardRecoveryAttemptAt;
@@ -1262,6 +1264,7 @@ class AppStore extends ChangeNotifier {
     _backNavigationDestination = null;
     _backNavigationLabel = null;
     _navJunctions = const [];
+    _navChoices = null;
     _navTrailNetwork = const TrailNetwork([]);
     _activeForwardRecovery = null;
     _lastForwardRecoveryAttemptAt = null;
@@ -1294,6 +1297,7 @@ class AppStore extends ChangeNotifier {
       _navigationNetworkCenter = position;
       _activeForwardRecovery = null;
       _lastForwardRecoveryAttemptAt = null;
+      _navChoices = RouteChoiceMap(network);
       _navJunctions = navAlertConfig.junctionEnabled
           ? network.junctions()
           : const [];
@@ -1315,6 +1319,7 @@ class AppStore extends ChangeNotifier {
     _plannedNavRoute = const [];
     _navRoute = const [];
     _navJunctions = const [];
+    _navChoices = null;
     _navTrailNetwork = const TrailNetwork([]);
     _activeForwardRecovery = null;
     _lastForwardRecoveryAttemptAt = null;
@@ -1349,6 +1354,7 @@ class AppStore extends ChangeNotifier {
       position,
       route: _navRoute,
       junctions: _navJunctions,
+      choices: _navChoices,
       headingDegrees: headingDegrees,
       timestamp: timestamp,
       elapsed: activeActivity?.elapsed ?? Duration.zero,
