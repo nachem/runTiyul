@@ -46,6 +46,60 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
+### 2027-01-01 online route search (v1.4.8 candidate)
+
+**Find routes online** opens from the Map and Routes screens. It searches
+OpenStreetMap route relations for the visible area, or routes, places, and
+nature areas by name, previews a route, and saves it with the new
+`RouteSource.online` value. No schema change was needed, but an older app build
+cannot read a library containing an online route.
+
+- `online_route_service.dart` sends Overpass queries to
+  `overpass.private.coffee`, then to the per-continent backup
+  `ovp.dresel.systems` when the first is busy. Both are retried once after
+  10 seconds. An empty backup answer is not trusted, because that server holds
+  one continent per path. Places come from Nominatim at one request per second,
+  cached in memory, without search-as-you-type.
+- `osm_route_assembler.dart` joins unordered and reversed route members.
+- Build overrides: `TRAIL_OVERPASS_URL`, `TRAIL_OVERPASS_BACKUP_URL`, and
+  `TRAIL_PLACE_SEARCH_URL`.
+
+Validated with synthetic unit and widget tests, and on 2027-01-01 with live
+requests from a development machine: an area west of Jerusalem returned 70
+routes, three downloaded as single continuous lines, and name searches returned
+results. The main server was busy for 3 of 5 route requests; the backup answered
+each. Not run on a phone.
+
+Limitations: only routes mapped in OpenStreetMap are found; they carry no
+elevation; a national trail split into child routes may appear only as its
+sections; both route servers are volunteer-run without guaranteed availability;
+and Nominatim's policy expects apps to be able to switch service on request,
+which here needs an app update.
+
+Sources considered and not used: Waymarked Trails (same OpenStreetMap data, no
+published terms for other apps), Ride with GPS (account and API client
+required), Trailforks (API key by approval, no non-personal copying), and
+Outdooractive (business contract). `overpass-api.de` discourages app backends.
+
+### 2027-01-01 live run on the main map (v1.4.8 candidate)
+
+- **NAV-012:** the recording map has a **Full map** action, and the Map
+  destination now presents the ongoing run: active route, recorded track,
+  guidance path/destination, current position, and the persisted Follow
+  position/orientation controls. It opens at zoom 15 and keeps a manual zoom
+  while following.
+- A panel below the main map shows time (or **PAUSED**), distance, pace, and the
+  existing return/off-route/junction banners. **Controls** opens Record.
+- Choosing a different route or previewing an offline area still takes over the
+  main map; **Show run** restores the run and the map source. Recording state,
+  the location subscription, and navigation live in `AppStore`, so switching
+  views does not touch them.
+
+Validation on 2027-01-01 (Flutter 3.44.6 / Dart 3.12.2): all **379** tests
+passed, including four new app-shell widget tests that stream synthetic fixes
+across the view change at 360x740, and `flutter analyze --no-pub` reported no
+issues. No APK build, mobile installation, live GPS run, or iOS test occurred.
+
 ### 2026-09-28 out-and-back planning and active-run return guidance (released in v1.4.7)
 
 - **RTE-003:** the manual route editor now exposes **Return to start** once a
@@ -511,6 +565,7 @@ connected, and no APK was installed, app data reset, or release published.
 | Route progress/off-route alerts (`NAV-002`, `NAV-004`) | Partially implemented; analyzer/unit/widget-tested, live audio not device-verified | While recording a selected route, progress is a monotonic projection along the route. Prior progress and moving heading disambiguate overlapping out-and-back legs, with a bounded near-turnaround fallback when heading is absent. Configurable distance (0.5-5 km) or elapsed-time (5-60 minute) intervals trigger completed/remaining guidance only while on route. Sustained off-route state stores the nearest route point, distance, compass bearing, and runner-relative direction when GPS heading exists. Guidance repeats every configurable 10-60 seconds and compares distance with the previous cue: two slow warning cues mean approaching the route, while three fast cues mean moving away; the banner and voice state where the route lies. Junction uses one rising cue and progress uses two relaxed rising cues. The persisted output mode defaults to **Tone + voice** and also offers **Voice**, **Tones**, and **Haptics only**; all four cue types can be previewed with unsaved settings. Voice uses an installed offline English system voice and matching tone-pattern fallback. Completed cues explicitly release transient audio focus; iOS deactivates its shared session with `notifyOthersOnDeactivation`, and a generation guard prevents an older cue from releasing a newer alert's audio. Visual route-progress percentage remains unimplemented. Physical-device heading quality, audibility in wind, media/silent-mode behavior and recovery, Bluetooth/open-ear routing, background/locked-screen playback, and iOS remain unverified. |
 | Forward recovery and maneuver guidance (`NAV-007`-`NAV-010`) | Implemented; analyzer/unit/widget/synthetic-GPS-tested, live trail use unverified | Forward-constrained multi-target search chooses the shortest sampled connection in loaded mapped ways. Off-route progress is frozen; recovery advances with motion, shows an arrow and rejoin distance, and replans on a bounded cadence. Existing exact-angle/apex/consecutive/overshoot maneuver behavior remains. See routing hardening for search bounds and offline-data limits. |
 | Active-run return guidance (`NAV-011`) | Released in v1.4.7; analyzer/unit/SQLite/widget-tested and not device-verified | **Navigate back** offers Home/start or a map-selected point on the active route. Routed plans slice the saved polyline in either direction; free runs reverse accepted breadcrumbs. Remaining path, destination, distance, arrival, cancel, recovered-sample fallback, and persistence non-mutation are covered. The selected override is transient across process death, real GPS/heading behavior is unverified, and no new routing coverage is invented. |
+| Live run on the main map (`NAV-012`) | Implemented, v1.4.8 candidate; analyzer/widget-tested, not device-verified | **Full map** and the Map destination show the ongoing run at full size with tracking controls and a compact metrics/guidance panel. Another selected route or an offline preview takes over until **Show run**. Recording continues through every view change in synthetic-GPS tests. |
 | Recording map tracking (`NAV-005`, `MAP-008`) | Implemented; analyzer/unit/widget-tested, physical-device motion unverified | Recording exposes persisted Follow position and **North up** / **Running direction** controls. Course-up uses the same quality-filtered moving course as navigation (speed/heading accuracy, then movement-bearing fallback), updates center and rotation atomically, and falls back north until a course exists. A one-finger drag disables only Follow position; pinch/double-tap zoom and rotation retain following. Follow updates and fresh-GPS recenter preserve the current camera zoom, so manual zoom remains effective. |
 | GPS activity tracking (`ACT-004`, `ACT-007`) | Implemented and emulator verified; Battery Saver device run pending | Start, permission request, pause, resume, finish, discard, timer, and persisted samples. Android uses a foreground location notification with a partial wake lock. Sample jump filtering now scales its plausibility window with elapsed fix time, accepts realistic delayed movement, and starts a zero-distance segment after a five-minute outage instead of rejecting all later positions against a stale anchor. A location-stream error persists a paused activity and shows an explicit GPS error rather than continuing to display recording. |
 | Live metrics | Implemented | Elapsed time, distance, average pace, and smoothed-threshold elevation gain are shown. Moving time is not calculated separately. |
@@ -533,7 +588,7 @@ connected, and no APK was installed, app data reset, or release published.
 | Download crash recovery | Implemented and unit-tested | Areas left `downloading` after restart become `paused` and resumable. |
 | Free-space check/orphan cleanup | Not implemented | The app does not yet show available device bytes or reconcile orphaned files. |
 | Product documentation | Implemented | Requirements, architecture, AI instructions, local debugging, current status, privacy, security, support, and contribution expectations are documented and linked from the README. |
-| Open-source project health | Implemented; hosted push CI verified | The repository has a Code of Conduct with a usable confidential contact, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md`, `SUPPORT.md`, CODEOWNERS, structured bug/feature forms, a pull-request template, weekly Dependabot coverage, and pull-request CI for format/analyze/test plus dependency review. External Actions are SHA-pinned, checkout credentials are not persisted, and release builds pin Flutter 3.44.6 and are configured to publish checksums plus GitHub provenance attestations. GitHub private vulnerability reporting, Dependabot alerts/security updates, secret scanning, and secret push protection are enabled. Push CI and Pages passed for commit `87290ca`; PR dependency review and release provenance remain unexercised. No branch protection/ruleset or published release SBOM exists. |
+| Open-source project health | Implemented; hosted push CI verified | The repository has a Code of Conduct with a usable confidential contact, `SECURITY.md`, `PRIVACY.md`, `CONTRIBUTING.md`, `SUPPORT.md`, CODEOWNERS, structured bug/feature forms, a pull-request template, weekly Dependabot coverage, and pull-request CI for format/analyze/test plus dependency review (since 2027-01-01 the test workflow is manual-only and dependency review is removed). External Actions are SHA-pinned, checkout credentials are not persisted, and release builds pin Flutter 3.44.6 and are configured to publish checksums plus GitHub provenance attestations. GitHub private vulnerability reporting, Dependabot alerts/security updates, secret scanning, and secret push protection are enabled. Push CI and Pages passed for commit `87290ca`; PR dependency review and release provenance remain unexercised. No branch protection/ruleset or published release SBOM exists. |
 
 ## 3. Source architecture
 
@@ -928,6 +983,7 @@ Earlier dated entries below remain historical evidence:
 
 | Command | Result |
 | --- | --- |
+| Live run on the main map (2027-01-01) | All 379 tests passed and `flutter analyze --no-pub` reported no issues. Local only; no build, device, or live GPS validation. |
 | Public `v1.4.7+17` return-guidance release (2026-09-28) | All 375 tests, 107-file formatting, and full analysis passed. Tagged commit `f77c3db` passed CI `36427633897` and CodeQL `36427632478`. Release run `36427901900` passed signed Android identity/build, unsigned iOS packaging, checksums, provenance, and publication. Public APK (62,954,444 bytes) and IPA (16,072,739 bytes) independently match the manifest and GitHub digests. Android SDK inspection verifies the permanent certificate and `1.4.7+17`; both attestations verify the exact tag/workflow; stable latest URLs match. No mobile installation, outdoor GPS, or iOS runtime test occurred. |
 | Public `v1.4.6+16` non-road trail release (2026-09-24) | All 365 candidate tests, 105-file formatting, and full analysis passed. Tagged commit `7816c76` passed CI `36030535334` and CodeQL `36030534648`. [Release run 36030762592](https://github.com/nachem/runTiyul/actions/runs/36030762592) passed signed Android identity/build, unsigned iOS packaging, checksums, provenance, and publication. Public APK (62,905,152 bytes) and IPA (16,060,156 bytes) downloads independently match the manifest and GitHub digests. Android SDK inspection verifies the permanent certificate and `1.4.6+16`; both attestations verify the exact tagged workflow/source commit on GitHub-hosted runners; stable latest URLs return HTTP 200 with matching sizes. Hashes are in the [release notes](releases/v1.4.6.md). Mobile installation and field validation remain pending. |
 | Non-road trail snapping and v1.4.6 candidate validation (2026-09-24) | All 365 tests passed; a read-only format check covered 105 Dart files without changes; `flutter analyze --no-pub` passed. The initial debug APK built successfully with the existing non-fatal `flutter_tts` warning. Tests cover path/track hairpin candidates, exact snaps beside road shortcuts, local editing in both directions, synthetic footway/steps/track extraction and turns, and SQLite save/reload with metadata. Device discovery listed desktop/web only. No live trail data, mobile install, or outdoor verification occurred. |
@@ -1126,6 +1182,5 @@ memory under sustained conversion, and Android data-sync timeout explicitly.
 5. Add database migration tests before changing schema version.
 6. Secure an independent signing backup, then verify a data-preserving Android
   upgrade from `v1.2.2` to `v1.4.0` on a physical device.
-7. Protect `main` with the now-verified CI check, verify dependency review on a
-  pull request, and decide whether to publish an SBOM/dependency-license
+7. Decide whether to publish an SBOM/dependency-license
   inventory.

@@ -4,6 +4,8 @@ import '../../app/app_store.dart';
 import '../../models/offline_area.dart';
 import '../about/app_version_dialogs.dart';
 import '../offline_maps/offline_maps_screen.dart';
+import '../recording/active_run_map.dart';
+import '../routes/online_routes_screen.dart';
 import 'trail_map.dart';
 
 /// A stable widget-key identity for the focused offline-area preview. It
@@ -23,27 +25,40 @@ String offlineAreaMapKey(OfflineArea? area) {
 }
 
 class MapScreen extends StatelessWidget {
-  const MapScreen({super.key, required this.store});
+  const MapScreen({super.key, required this.store, this.onShowRunControls});
 
   final AppStore store;
+
+  /// Opens the Record tab from the ongoing-run panel.
+  final VoidCallback? onShowRunControls;
 
   @override
   Widget build(BuildContext context) {
     final offlineArea = store.focusedOfflineArea;
-    return Stack(
+    final activity = store.activeActivity;
+    final map = Stack(
       children: [
-        TrailMap(
-          key: ValueKey(offlineAreaMapKey(offlineArea)),
-          store: store,
-          route: store.selectedRoute,
-          routes: store.routes,
-          selection: offlineArea?.bounds,
-          initialCenter: offlineArea?.bounds.center,
-          initialZoom: offlineArea?.minZoom.toDouble(),
-          showControls: true,
-          controlsTop: offlineArea == null ? 16 : 104,
-          autoFit: true,
-        ),
+        if (activity != null && store.mapShowsActiveRun)
+          ActiveRunMap(
+            key: ValueKey('main-map-run-${activity.id}'),
+            store: store,
+            activity: activity,
+            initialZoom: 15,
+          )
+        else
+          TrailMap(
+            key: ValueKey(offlineAreaMapKey(offlineArea)),
+            store: store,
+            route: store.selectedRoute,
+            routes: store.routes,
+            selection: offlineArea?.bounds,
+            initialCenter: offlineArea?.bounds.center,
+            initialZoom: offlineArea?.minZoom.toDouble(),
+            showControls: true,
+            controlsTop: offlineArea == null ? 16 : 104,
+            autoFit: true,
+            onVisibleBoundsChanged: (bounds) => store.visibleMapBounds = bounds,
+          ),
         Positioned(
           top: offlineArea == null ? 16 : 104,
           left: 16,
@@ -52,6 +67,31 @@ class MapScreen extends StatelessWidget {
             elevation: 2,
             shape: const CircleBorder(),
             child: RunTiyulAboutButton(version: store.appVersion),
+          ),
+        ),
+        Positioned(
+          top: offlineArea == null ? 76 : 164,
+          left: 16,
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            elevation: 2,
+            shape: const CircleBorder(),
+            child: IconButton(
+              onPressed: () {
+                // The run map follows the runner, so start the search there
+                // instead of at the area viewed before the run.
+                if (activity != null && store.mapShowsActiveRun) {
+                  store.visibleMapBounds = null;
+                }
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => OnlineRoutesScreen(store: store),
+                  ),
+                );
+              },
+              tooltip: 'Find routes online',
+              icon: const Icon(Icons.travel_explore),
+            ),
           ),
         ),
         if (offlineArea != null)
@@ -92,6 +132,17 @@ class MapScreen extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+    if (activity == null) return map;
+    return Column(
+      children: [
+        Expanded(child: map),
+        ActiveRunMapPanel(
+          store: store,
+          activity: activity,
+          onShowControls: onShowRunControls,
+        ),
       ],
     );
   }

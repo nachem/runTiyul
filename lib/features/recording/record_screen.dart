@@ -6,14 +6,17 @@ import 'package:latlong2/latlong.dart';
 import '../../app/app_store.dart';
 import '../../core/units/formatters.dart';
 import '../../models/run_activity.dart';
-import '../../services/navigation_alert_feedback.dart';
 import '../../services/navigation_monitor.dart';
 import '../map/trail_map.dart';
+import 'active_run_map.dart';
 
 class RecordScreen extends StatelessWidget {
-  const RecordScreen({super.key, required this.store});
+  const RecordScreen({super.key, required this.store, this.onShowMap});
 
   final AppStore store;
+
+  /// Opens the full-size main map. Hides the action when null.
+  final VoidCallback? onShowMap;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +34,11 @@ class RecordScreen extends StatelessWidget {
       ),
       body: activity == null
           ? _ReadyToRecord(store: store)
-          : _ActiveRecording(store: store, activity: activity),
+          : _ActiveRecording(
+              store: store,
+              activity: activity,
+              onShowMap: onShowMap,
+            ),
     );
   }
 }
@@ -104,10 +111,15 @@ class _ReadyToRecord extends StatelessWidget {
 }
 
 class _ActiveRecording extends StatefulWidget {
-  const _ActiveRecording({required this.store, required this.activity});
+  const _ActiveRecording({
+    required this.store,
+    required this.activity,
+    this.onShowMap,
+  });
 
   final AppStore store;
   final RunActivity activity;
+  final VoidCallback? onShowMap;
 
   @override
   State<_ActiveRecording> createState() => _ActiveRecordingState();
@@ -176,31 +188,31 @@ class _ActiveRecordingState extends State<_ActiveRecording> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final activity = widget.activity;
-    final route = store.routes
-        .where((item) => item.id == activity.routeId)
-        .firstOrNull;
-    final guidancePath = store.navStatus.hasForwardRecovery
-        ? store.navStatus.forwardRecoveryPath
-        : store.backNavigationPath;
     return Column(
       children: [
         Expanded(
-          child: TrailMap(
-            store: store,
-            route: route,
-            routes: store.routes,
-            track: activity.samples.map((sample) => sample.latLng).toList(),
-            recoveryPath: guidancePath,
-            navigationDestination: store.backNavigationDestination,
-            onTap: _choosingRoutePoint ? _chooseRoutePoint : null,
-            showControls: true,
-            followCurrentLocation: store.recordingMapFollow,
-            orientationMode: store.recordingMapOrientation,
-            courseDegrees: store.currentCourseDegrees,
-            onFollowCurrentLocationChanged: (value) =>
-                unawaited(store.setRecordingMapFollow(value)),
-            onOrientationModeChanged: (mode) =>
-                unawaited(store.setRecordingMapOrientation(mode)),
+          child: Stack(
+            children: [
+              ActiveRunMap(
+                store: store,
+                activity: activity,
+                onTap: _choosingRoutePoint ? _chooseRoutePoint : null,
+              ),
+              if (widget.onShowMap != null && !_choosingRoutePoint)
+                Positioned(
+                  top: 16,
+                  left: 16,
+                  child: FilledButton.icon(
+                    key: const ValueKey('open-full-map'),
+                    onPressed: () {
+                      store.showActiveRunOnMap();
+                      widget.onShowMap!();
+                    },
+                    icon: const Icon(Icons.fullscreen),
+                    label: const Text('Full map'),
+                  ),
+                ),
+            ],
           ),
         ),
         if (_choosingRoutePoint)
@@ -224,31 +236,29 @@ class _ActiveRecordingState extends State<_ActiveRecording> {
               ),
             ),
           ),
-        if (store.navigatingBack) _BackNavigationBanner(store: store),
-        if (store.navStatus.offRoute || store.navStatus.junctionAhead != null)
-          _NavBanner(status: store.navStatus),
+        ActiveRunGuidance(store: store),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
             children: [
               Row(
                 children: [
-                  _Metric(
+                  RunMetric(
                     label: 'TIME',
                     value: formatDuration(activity.elapsed),
                   ),
-                  _Metric(
+                  RunMetric(
                     label: 'DISTANCE',
                     value: formatDistance(activity.distanceMeters),
                   ),
-                  _Metric(
+                  RunMetric(
                     label: 'PACE',
                     value: formatPace(
                       activity.distanceMeters,
                       activity.elapsed,
                     ),
                   ),
-                  _Metric(
+                  RunMetric(
                     label: 'GAIN',
                     value: '${activity.elevationGainMeters.round()} m',
                   ),
@@ -339,135 +349,12 @@ class _ActiveRecordingState extends State<_ActiveRecording> {
   }
 }
 
-class _BackNavigationBanner extends StatelessWidget {
-  const _BackNavigationBanner({required this.store});
-
-  final AppStore store;
-
-  @override
-  Widget build(BuildContext context) {
-    final arrived = store.backNavigationArrived;
-    final remaining = store.navStatus.routeRemainingMeters;
-    final label = store.backNavigationLabel ?? 'destination';
-    final text = arrived
-        ? 'Arrived at $label'
-        : remaining == null
-        ? 'Navigating to $label'
-        : 'Navigating to $label \u00b7 ${formatDistance(remaining)} remaining';
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          children: [
-            Icon(
-              arrived ? Icons.flag : Icons.navigation,
-              color: scheme.primary,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: store.cancelBackNavigation,
-              child: Text(arrived ? 'Done' : 'Resume route'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 void _showAlertSettings(BuildContext context, AppStore store) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (_) => AlertSettingsSheet(store: store),
   );
-}
-
-class _NavBanner extends StatelessWidget {
-  const _NavBanner({required this.status});
-
-  final NavStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final offRoute = status.offRoute;
-    final scheme = Theme.of(context).colorScheme;
-    final color = offRoute ? scheme.error : scheme.tertiary;
-    final distance = status.distanceToRouteMeters;
-    final IconData icon;
-    String text;
-    if (offRoute) {
-      icon = status.hasForwardRecovery ? Icons.alt_route : Icons.wrong_location;
-      final planDistance = distance == null
-          ? 'Off route'
-          : 'Off route \u2022 ${distance.round()} m from plan';
-      if (status.hasForwardRecovery) {
-        final bearing = status.forwardRecoveryBearingDegrees;
-        final direction = bearing == null ? 'forward' : _compassLabel(bearing);
-        final recoveryDistance = status.forwardRecoveryDistanceMeters;
-        text = '$planDistance \u2022 follow mapped path $direction';
-        if (recoveryDistance != null) {
-          text = '$text \u2022 ${recoveryDistance.round()} m to rejoin';
-        }
-      } else {
-        text =
-            '$planDistance \u2022 stay on a recognized path '
-            '\u2022 finding a forward connection';
-      }
-    } else {
-      final turn = status.junctionTurn;
-      icon = switch (turn) {
-        TurnDirection.left => Icons.turn_left,
-        TurnDirection.right => Icons.turn_right,
-        TurnDirection.straight => Icons.straight,
-        null => Icons.fork_right,
-      };
-      final junctionDistance = status.junctionDistanceMeters;
-      final lead = status.maneuverPhase == ManeuverPhase.apex
-          ? 'Now'
-          : junctionDistance != null
-          ? 'Junction in ${junctionDistance.round()} m'
-          : 'Junction ahead';
-      final guidance = NavigationAlertFeedback.maneuverInstruction(
-        status.junctionTurnDegrees,
-        fallback: turn,
-      );
-      final following = status.followingTurnDegrees == null
-          ? ''
-          : ' \u2022 then immediately '
-                '${NavigationAlertFeedback.maneuverInstruction(status.followingTurnDegrees)}';
-      text = '$lead \u2022 $guidance$following';
-    }
-    return Material(
-      color: color.withValues(alpha: 0.15),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          children: [
-            Icon(icon, color: color),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(color: color, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class AlertSettingsSheet extends StatefulWidget {
@@ -815,31 +702,3 @@ String _feedbackLabel(NavFeedbackMode mode) => switch (mode) {
   NavFeedbackMode.tones => 'Tones',
   NavFeedbackMode.hapticsOnly => 'Haptics only',
 };
-
-String _compassLabel(double bearing) {
-  const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  return directions[((bearing + 22.5) ~/ 45) % directions.length];
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}

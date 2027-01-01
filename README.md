@@ -42,6 +42,8 @@ activity history remain available without uploading recorded runs.
   connectivity (airplane-mode capable).
 - **🗺️ GPX import & route builder** — bring in existing routes or build new ones
   by tapping real trails.
+- **🔎 Online route search** — find marked OpenStreetMap routes by map area or by
+  place and nature-area name, and save them for offline use.
 - **🏃 GPS activity recording** — track distance, pace, and elevation with
   filtering for clean stats.
 - **🧭 On-route navigation** — follow your line with off-route and junction
@@ -123,9 +125,9 @@ procedure are in the
 
 Three GitHub Actions workflows validate and distribute the project:
 
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)** — on pull requests
-  and pushes to `main`, it checks Dart formatting, runs static analysis, and
-  executes the Flutter test suite.
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)** — manual
+  dispatch only; it checks Dart formatting, runs static analysis, and executes
+  the Flutter test suite. Run the same checks locally before merging.
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)** — on a
   pushed `v*` tag (or manual dispatch) it builds the Android APK on Ubuntu and an
   unsigned iOS `.ipa` on macOS, then publishes a GitHub Release with the stable

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Effective date: 2026-08-01
+Effective date: 2027-01-01
 
 RunTiyul is an offline-first, open-source trail-running application maintained
 by Bernoulli Software. It is designed to keep route and activity history on the
@@ -47,7 +47,8 @@ RunTiyul may request:
 - Background location and foreground-service or notification access when the
   user starts functionality that must continue while the app is backgrounded.
 - File-picker access when the user imports or exports GPX data.
-- Network access for online maps and user-initiated offline-map downloads.
+- Network access for online maps, online route search, and user-initiated
+  offline-map downloads.
 
 Permissions are controlled through the device settings. Denying a permission
 limits the related feature but does not create a RunTiyul account or upload
@@ -62,6 +63,12 @@ tiles and transient elevation tiles while the selected area is being prepared.
 The exact services depend on the configured provider and selected map layer;
 the current built-in options are documented in the
 [implementation status](docs/wiki/02-implementation-status.md).
+
+When you use **Find routes online**, the map area or the name you typed, with the
+approximate map location, is sent to public OpenStreetMap search servers
+(`overpass.private.coffee`, `ovp.dresel.systems`, and
+`nominatim.openstreetmap.org`). This happens only when you search or open a
+result, and never in Offline mode.
 
 RunTiyul does not send the recorded activity database or complete GPX tracks to
 these providers. Nevertheless, a sequence of tile requests can reveal an area

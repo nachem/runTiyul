@@ -28,6 +28,7 @@ import '../services/navigation_alert_feedback.dart';
 import '../services/navigation_back_planner.dart';
 import '../services/navigation_monitor.dart';
 import '../services/offline_download_service.dart';
+import '../services/online_route_service.dart';
 import '../services/route_geometry_cleaner.dart';
 import '../services/route_trail_builder.dart';
 import '../services/tile_store.dart';
@@ -68,6 +69,7 @@ class AppStore extends ChangeNotifier {
     required this.downloader,
     required this.vectorConverter,
     required this.routeTrailBuilder,
+    required this.onlineRoutes,
     required this.backgroundDownloads,
     required this._navigationAlertFeedback,
     required this._publicRasterDevUnlockCompiled,
@@ -82,6 +84,7 @@ class AppStore extends ChangeNotifier {
   final OfflineDownloadService downloader;
   final VectorAreaConversionService vectorConverter;
   final RouteTrailBuilder routeTrailBuilder;
+  final OnlineRouteService onlineRoutes;
 
   /// Keeps downloads alive while the app is backgrounded (an Android foreground
   /// service; a no-op on other platforms).
@@ -121,6 +124,10 @@ class AppStore extends ChangeNotifier {
   NavAlertConfig navAlertConfig = const NavAlertConfig();
   NavStatus navStatus = NavStatus.idle;
   TrailRoute? selectedRoute;
+
+  /// The area last shown on the main map. Not observable: it only tells a
+  /// newly opened screen where to start.
+  GeoBounds? visibleMapBounds;
   OfflineArea? focusedOfflineArea;
   RunActivity? activeActivity;
   LatLng? currentLocation;
@@ -308,6 +315,7 @@ class AppStore extends ChangeNotifier {
           trailClasses: TrailExtractor.trailAndRoadClasses,
         ),
       ),
+      onlineRoutes: OnlineRouteService(),
       backgroundDownloads: DownloadForegroundService(),
       navigationAlertFeedback: NavigationAlertFeedback.device(),
       publicRasterDevUnlockCompiled:
@@ -334,6 +342,7 @@ class AppStore extends ChangeNotifier {
     DownloadForegroundService? backgroundDownloads,
     NavigationAlertFeedback? navigationAlertFeedback,
     RouteTrailBuilder? routeTrailBuilder,
+    OnlineRouteService? onlineRoutes,
     LocationService locationService = const LocationService(),
     bool publicRasterDevUnlockCompiled = false,
     bool authorizedViewRasterDevUnlockCompiled = false,
@@ -364,6 +373,7 @@ class AppStore extends ChangeNotifier {
               trailClasses: TrailExtractor.trailAndRoadClasses,
             ),
           ),
+      onlineRoutes: onlineRoutes ?? OnlineRouteService(),
       locationService: locationService,
       backgroundDownloads: backgroundDownloads ?? DownloadForegroundService(),
       navigationAlertFeedback:
@@ -487,6 +497,27 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the main map should present the ongoing run. Previewing an offline
+  /// area or choosing a different route temporarily takes the map over.
+  bool get mapShowsActiveRun {
+    final activity = activeActivity;
+    if (activity == null || focusedOfflineArea != null) return false;
+    return selectedRoute == null || selectedRoute!.id == activity.routeId;
+  }
+
+  /// Returns the main map to the ongoing run. Changes presentation only; the
+  /// recording and its navigation state are untouched.
+  void showActiveRunOnMap() {
+    final activity = activeActivity;
+    if (activity == null) return;
+    selectedRoute = routes
+        .where((route) => route.id == activity.routeId)
+        .firstOrNull;
+    focusedOfflineArea = null;
+    _restoreMapModeAfterOfflinePreview();
+    notifyListeners();
+  }
+
   void focusOfflineArea(OfflineArea? area) {
     focusedOfflineArea = area;
     if (area == null) _restoreMapModeAfterOfflinePreview();
@@ -557,6 +588,37 @@ class AppStore extends ChangeNotifier {
       return;
     } on Object catch (error) {
       _setError('Could not import GPX: $error');
+    }
+  }
+
+  /// RTE-014: saves a route found online. The geometry already follows mapped
+  /// ways, so it is stored as downloaded, without cleaning or snapping.
+  Future<TrailRoute?> saveOnlineRoute(
+    String name,
+    List<RoutePoint> points,
+  ) async {
+    final now = DateTime.now().toUtc();
+    final route = TrailRoute(
+      id: RouteId.generate().value,
+      name: routes.any((existing) => existing.name == name)
+          ? '$name (${routes.length + 1})'
+          : name,
+      source: RouteSource.online,
+      createdAt: now,
+      updatedAt: now,
+      points: points,
+    );
+    try {
+      await repository.saveRoute(route);
+      routes = [route, ...routes];
+      // Browsing during a run must not change the route being followed.
+      if (activeActivity == null) selectedRoute = route;
+      errorMessage = null;
+      notifyListeners();
+      return route;
+    } on Object catch (error) {
+      _setError('Could not save route: $error');
+      return null;
     }
   }
 
