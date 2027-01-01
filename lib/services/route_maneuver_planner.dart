@@ -65,11 +65,12 @@ class RouteManeuverPlanner {
   /// Plans the maneuvers along [route].
   ///
   /// With [choices], bends where the map shows no other way to take are left
-  /// out. Straight-on [junctions] are always kept.
+  /// out. [includeStraight] keeps [junctions] where the route goes straight on.
   List<RouteManeuver> plan(
     List<LatLng> route, {
     List<LatLng> junctions = const [],
     RouteChoiceMap? choices,
+    bool includeStraight = true,
   }) {
     if (route.length < 2) return const [];
     final routeLength = distance.pathLengthMeters(route);
@@ -134,12 +135,13 @@ class RouteManeuverPlanner {
         ),
       );
     }
-    if (choices == null) return merged;
     return merged
         .where(
           (maneuver) =>
-              maneuver.turnDegrees.abs() < minimumGeometryTurnDegrees ||
-              !choices.isOnlyWayOnward(route, maneuver.point),
+              (includeStraight || maneuver.kind != ManeuverKind.straight) &&
+              (choices == null ||
+                  maneuver.turnDegrees.abs() < minimumGeometryTurnDegrees ||
+                  !choices.isOnlyWayOnward(route, maneuver.point)),
         )
         .toList(growable: false);
   }

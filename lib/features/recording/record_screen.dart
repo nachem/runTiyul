@@ -609,6 +609,20 @@ class _AlertSettingsSheetState extends State<AlertSettingsSheet> {
                 ),
               ),
               SwitchListTile(
+                key: const ValueKey('announce-straight'),
+                value: _config.straightEnabled,
+                onChanged: _config.junctionEnabled
+                    ? (value) => setState(
+                        () =>
+                            _config = _config.copyWith(straightEnabled: value),
+                      )
+                    : null,
+                title: const Text('Announce "continue straight"'),
+                subtitle: const Text(
+                  'When off, crossings where you go straight on are silent.',
+                ),
+              ),
+              SwitchListTile(
                 key: const ValueKey('announce-every-bend'),
                 value: _config.bendsEnabled,
                 onChanged: _config.junctionEnabled

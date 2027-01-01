@@ -173,7 +173,7 @@ void main() {
     });
   });
 
-  test('straight-on crossings are still announced', () {
+  test('straight-on crossings stay in the plan unless left out', () {
     expect(
       _plan(
         const [(0, 0), (200, 0)],
@@ -204,8 +204,30 @@ void main() {
     expect(announced.junctionTurn, TurnDirection.left);
   });
 
-  test('alert settings saved before this option keep bends quiet', () {
-    final json = const NavAlertConfig().toJson()..remove('bendsEnabled');
-    expect(NavAlertConfig.fromJson(json).bendsEnabled, isFalse);
+  test('NAV-008 the monitor is quiet going straight on unless asked', () {
+    final route = _line(const [(0, 0), (200, 0)]);
+    final junctions = [_at(100, 0)];
+    final monitor = NavigationMonitor();
+
+    NavStatus update() =>
+        monitor.update(_at(85, 0), route: route, junctions: junctions);
+
+    final quiet = update();
+    expect(quiet.triggered, NavAlert.none);
+    expect(quiet.junctionAhead, isNull);
+
+    monitor.config = monitor.config.copyWith(straightEnabled: true);
+    final announced = update();
+    expect(announced.triggered, NavAlert.junction);
+    expect(announced.junctionTurn, TurnDirection.straight);
+  });
+
+  test('alert settings saved before these options stay quiet', () {
+    final json = const NavAlertConfig().toJson()
+      ..remove('bendsEnabled')
+      ..remove('straightEnabled');
+    final config = NavAlertConfig.fromJson(json);
+    expect(config.bendsEnabled, isFalse);
+    expect(config.straightEnabled, isFalse);
   });
 }

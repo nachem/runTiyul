@@ -143,6 +143,12 @@ void main() {
     await tester.pump();
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
 
+    final straight = find.byKey(const ValueKey('announce-straight'));
+    await tester.ensureVisible(straight);
+    expect(tester.widget<SwitchListTile>(straight).value, isFalse);
+    await tester.tap(straight);
+    await tester.pump();
+
     await tester.ensureVisible(find.text('Junction alert'));
     await tester.tap(find.text('Junction alert'));
     await tester.pump();
@@ -154,6 +160,7 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     expect(store.navAlertConfig.bendsEnabled, isTrue);
+    expect(store.navAlertConfig.straightEnabled, isTrue);
     expect(store.navAlertConfig.junctionEnabled, isFalse);
     expect(tester.takeException(), isNull);
   });

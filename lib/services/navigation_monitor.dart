@@ -15,6 +15,7 @@ class NavAlertConfig {
     this.junctionEnabled = true,
     this.junctionMeters = 25,
     this.bendsEnabled = false,
+    this.straightEnabled = false,
     this.progressEnabled = true,
     this.progressIntervalMode = ProgressIntervalMode.distance,
     this.progressDistanceMeters = 1000,
@@ -44,6 +45,9 @@ class NavAlertConfig {
   /// Whether bends are announced even where the map shows no other way to take.
   final bool bendsEnabled;
 
+  /// Whether crossings are announced when the route goes straight on.
+  final bool straightEnabled;
+
   /// Whether calm on-route completion/remaining updates are announced.
   final bool progressEnabled;
   final ProgressIntervalMode progressIntervalMode;
@@ -61,6 +65,7 @@ class NavAlertConfig {
     bool? junctionEnabled,
     double? junctionMeters,
     bool? bendsEnabled,
+    bool? straightEnabled,
     bool? progressEnabled,
     ProgressIntervalMode? progressIntervalMode,
     double? progressDistanceMeters,
@@ -76,6 +81,7 @@ class NavAlertConfig {
       junctionEnabled: junctionEnabled ?? this.junctionEnabled,
       junctionMeters: junctionMeters ?? this.junctionMeters,
       bendsEnabled: bendsEnabled ?? this.bendsEnabled,
+      straightEnabled: straightEnabled ?? this.straightEnabled,
       progressEnabled: progressEnabled ?? this.progressEnabled,
       progressIntervalMode: progressIntervalMode ?? this.progressIntervalMode,
       progressDistanceMeters:
@@ -94,6 +100,7 @@ class NavAlertConfig {
     'junctionEnabled': junctionEnabled,
     'junctionMeters': junctionMeters,
     'bendsEnabled': bendsEnabled,
+    'straightEnabled': straightEnabled,
     'progressEnabled': progressEnabled,
     'progressIntervalMode': progressIntervalMode.name,
     'progressDistanceMeters': progressDistanceMeters,
@@ -121,6 +128,8 @@ class NavAlertConfig {
           (json['junctionMeters'] as num?)?.toDouble() ??
           fallback.junctionMeters,
       bendsEnabled: json['bendsEnabled'] as bool? ?? fallback.bendsEnabled,
+      straightEnabled:
+          json['straightEnabled'] as bool? ?? fallback.straightEnabled,
       progressEnabled:
           json['progressEnabled'] as bool? ?? fallback.progressEnabled,
       progressIntervalMode: ProgressIntervalMode.values.firstWhere(
@@ -294,6 +303,7 @@ class NavigationMonitor {
   List<LatLng>? _maneuverRoute;
   List<LatLng>? _maneuverJunctions;
   RouteChoiceMap? _maneuverChoices;
+  bool? _maneuverStraight;
   List<RouteManeuver> _maneuvers = const [];
   int _maneuverIndex = 0;
   bool _advanceAnnounced = false;
@@ -528,16 +538,19 @@ class NavigationMonitor {
   ) {
     if (identical(route, _maneuverRoute) &&
         identical(choices, _maneuverChoices) &&
+        config.straightEnabled == _maneuverStraight &&
         identical(junctions, _maneuverJunctions)) {
       return;
     }
     _maneuverRoute = route;
     _maneuverJunctions = junctions;
     _maneuverChoices = choices;
+    _maneuverStraight = config.straightEnabled;
     _maneuvers = maneuverPlanner.plan(
       route,
       junctions: junctions,
       choices: choices,
+      includeStraight: config.straightEnabled,
     );
     _maneuverIndex = _maneuvers.indexWhere(
       (maneuver) =>
