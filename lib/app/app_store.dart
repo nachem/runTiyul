@@ -243,6 +243,9 @@ class AppStore extends ChangeNotifier {
 
   StreamSubscription<Position>? _positionSubscription;
   Timer? _elapsedTimer;
+
+  /// Time since the last whole second counted by [_elapsedTimer].
+  final Stopwatch _sinceElapsedTick = Stopwatch();
   List<LatLng> _plannedNavRoute = const [];
   List<LatLng> _navRoute = const [];
   List<LatLng> _navJunctions = const [];
@@ -1081,6 +1084,34 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  /// Ends the current lap of the run and starts the next one.
+  Future<void> markLap() async {
+    final activity = activeActivity;
+    if (activity == null || activity.status != ActivityStatus.recording) return;
+    final elapsed = _preciseElapsed(activity);
+    final previous = activity.lapMarks.lastOrNull?.elapsed ?? Duration.zero;
+    // An accidental double tap must not create an empty lap.
+    if (elapsed - previous < const Duration(seconds: 2)) return;
+    final updated = activity.copyWith(
+      lapMarks: [
+        ...activity.lapMarks,
+        LapMark(elapsed: elapsed, distanceMeters: activity.distanceMeters),
+      ],
+    );
+    activeActivity = updated;
+    _replaceActivity(updated, persist: false);
+    try {
+      await repository.appendLapMark(updated);
+    } on Object catch (error) {
+      final current = activeActivity;
+      if (current != null && current.id == activity.id) {
+        activeActivity = current.copyWith(lapMarks: activity.lapMarks);
+        _replaceActivity(activeActivity!, persist: false);
+      }
+      _setError('Could not save the lap: $error');
+    }
+  }
+
   Future<void> finishActivity() async {
     final activity = activeActivity;
     if (activity == null) return;
@@ -1409,13 +1440,23 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  Duration _preciseElapsed(RunActivity activity) {
+    final fraction = _sinceElapsedTick.elapsed;
+    const second = Duration(seconds: 1);
+    return activity.elapsed + (fraction < second ? fraction : second);
+  }
+
   void _startElapsedTimer() {
     _elapsedTimer?.cancel();
+    _sinceElapsedTick
+      ..reset()
+      ..start();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final activity = activeActivity;
       if (activity == null || activity.status != ActivityStatus.recording) {
         return;
       }
+      _sinceElapsedTick.reset();
       activeActivity = activity.copyWith(
         elapsed: activity.elapsed + const Duration(seconds: 1),
       );
@@ -1459,6 +1500,7 @@ class AppStore extends ChangeNotifier {
       altitude: position.altitude,
       speed: position.speed >= 0 ? position.speed : null,
       heading: position.heading >= 0 ? position.heading : null,
+      elapsed: _preciseElapsed(activity),
     );
     final updated = activity.copyWith(
       distanceMeters: activity.distanceMeters + addedDistance,

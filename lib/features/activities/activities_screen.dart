@@ -4,6 +4,7 @@ import '../../app/app_store.dart';
 import '../../core/units/formatters.dart';
 import '../../models/run_activity.dart';
 import '../map/trail_map.dart';
+import 'activity_statistics_view.dart';
 
 class ActivitiesScreen extends StatelessWidget {
   const ActivitiesScreen({super.key, required this.store});
@@ -122,6 +123,7 @@ class ActivityDetailScreen extends StatelessWidget {
       body: Column(
         children: [
           Expanded(
+            flex: 2,
             child: TrailMap(
               store: store,
               track: activity.samples.map((sample) => sample.latLng).toList(),
@@ -129,55 +131,22 @@ class ActivityDetailScreen extends StatelessWidget {
               autoFit: true,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Wrap(
-              spacing: 24,
-              runSpacing: 12,
+          Expanded(
+            flex: 3,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                _Summary(
-                  label: 'Distance',
-                  value: formatDistance(activity.distanceMeters),
-                ),
-                _Summary(
-                  label: 'Time',
-                  value: formatDuration(activity.elapsed),
-                ),
-                _Summary(
-                  label: 'Average pace',
-                  value: formatPace(activity.distanceMeters, activity.elapsed),
-                ),
-                _Summary(
+                ActivityStatisticsView(activity: activity),
+                const SizedBox(height: 24),
+                ActivitySummaryTile(
                   label: 'Elevation gain',
                   value: '${activity.elevationGainMeters.round()} m',
-                ),
-                _Summary(
-                  label: 'GPS points',
-                  value: '${activity.samples.length}',
                 ),
               ],
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _Summary extends StatelessWidget {
-  const _Summary({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        Text(value, style: Theme.of(context).textTheme.titleLarge),
-      ],
     );
   }
 }

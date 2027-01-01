@@ -52,7 +52,7 @@ instructions are mandatory for all future agents.
 | Recording map tracking | Persisted Follow position and North up / Running direction controls use quality-filtered course and atomic, zoom-preserving camera updates. One-finger pan disables Follow; pinch/double-tap zoom and rotation retain it. Analyzer/unit/widget-tested, not physical-device verified. |
 | Live run on the main map | Implemented, in the v1.4.8 candidate: **Full map** or the Map tab shows the active route, track, guidance, and position at full size with a compact run panel; recording is unaffected. Widget-tested with synthetic GPS, not physical-device verified. |
 | Route creation performance | Follow trails uses bounded local z14 loads and candidate routing. Distant taps retain explicit direct connections rather than fetching an unbounded corridor or being rejected. Graphs build lazily, endpoint splits are bounds-filtered, and display simplification preserves saved geometry. Analyzer/unit/widget-tested; long-route phone profiling remains. |
-| Activity history | Implemented and emulator verified |
+| Activity history | Implemented and emulator verified. Pace, speed, lap, and fastest-distance statistics, live and for finished runs, are implemented but unreleased and not device-verified. |
 | Activity GPX export | Implemented and serialization-tested; native save dialog unverified |
 | Android package size | v1.4.3 universal APK is 62.74 MB (59.83 MiB), primarily three CPU-architecture library sets. An ARM64-only payload is estimated at roughly 24 MB; no split build or size optimization was performed. App/User data remain distinct. See the [size audit](07-release-and-distribution.md#apk-size-audit-2026-09-22). |
 | Release candidate | [v1.4.8+18](releases/v1.4.8.md), prepared 2027-01-01: live run on the main map and online route search. All 396 local tests and analysis pass; publication and mobile validation pending. |
@@ -137,7 +137,7 @@ is not an in-place update for the permanent-signed release.
   outdoor audibility, headphones, missing-language fallback,
   interrupted-music resumption, and locked-screen playback.
 4. Stress-test zoomed-out and long Follow trails routes on a mid-range physical device, including memory, tap latency, and save/reload fidelity.
-5. Add free-space checks, orphan cleanup, and explicit database migrations.
+5. Add free-space checks and orphan cleanup.
 6. Secure an independent signing-key backup, then verify a data-preserving
   upgrade from `v1.2.2` to `v1.4.0` on a physical Android device.
 7. Decide whether to publish an SBOM/dependency-license inventory.

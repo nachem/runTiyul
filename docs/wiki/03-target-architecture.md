@@ -187,6 +187,7 @@ Suggested tables:
 - `route_points`
 - `activities`
 - `activity_samples`
+- `activity_laps`
 - `offline_areas`
 - `tiles`
 - `offline_area_tiles`
@@ -206,7 +207,7 @@ Required constraints:
 - Cascade behavior explicitly selected and tested.
 - Schema changes use ordered, transactional migrations.
 
-The implemented v2 database coalesces concurrent first-open requests. Updates
+The implemented v3 database coalesces concurrent first-open requests. Updates
 to route parents use update/insert rather than SQLite REPLACE, preserving
 activity foreign keys; REPLACE's implicit delete is not an update operation.
 
@@ -353,10 +354,16 @@ zoom, retaining any further zoom adjustment made while the fix is pending.
 
 - Distance: geodesic distance between accepted sequential points.
 - Elapsed time: wall duration from start excluding no period.
-- Moving time: accepted moving intervals, with a documented movement threshold.
-- Current pace: smoothed recent distance/time window, not one noisy speed
-  sample.
-- Average pace: moving time divided by accepted distance.
+- Moving time: intervals between accepted fixes at 0.4 m/s or faster.
+- Current pace and speed: accepted distance over the last 30 seconds of
+  recording time, not one noisy speed sample; unavailable when standing.
+- Average pace and speed: elapsed time, excluding pauses, and accepted distance.
+  Moving pace uses moving time instead.
+- Maximum speed: highest speed held for at least 15 seconds.
+- Laps: every 1 km, interpolated between fixes, or as marked with **Lap**.
+- Fastest distances: shortest time for the distance anywhere in the run. A step
+  faster than 12 m/s and longer than 20 m is a GPS jump or movement while
+  paused; speeds and fastest distances never span it.
 - Elevation gain: positive changes after accuracy checks and smoothing; missing
   altitude yields unavailable, not zero.
 - Route progress: nearest plausible route segment with monotonic forward bias;

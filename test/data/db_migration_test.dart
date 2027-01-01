@@ -42,6 +42,32 @@ void main() {
               last_error TEXT
             )
           ''');
+            await db.execute('''
+            CREATE TABLE activities (
+              id TEXT PRIMARY KEY,
+              route_id TEXT,
+              status TEXT NOT NULL,
+              started_at TEXT NOT NULL,
+              ended_at TEXT,
+              elapsed_ms INTEGER NOT NULL,
+              distance_m REAL NOT NULL,
+              elevation_gain_m REAL NOT NULL
+            )
+          ''');
+            await db.execute('''
+            CREATE TABLE activity_samples (
+              activity_id TEXT NOT NULL,
+              sequence INTEGER NOT NULL,
+              latitude REAL NOT NULL,
+              longitude REAL NOT NULL,
+              recorded_at TEXT NOT NULL,
+              accuracy REAL NOT NULL,
+              altitude REAL,
+              speed REAL,
+              heading REAL,
+              PRIMARY KEY(activity_id, sequence)
+            )
+          ''');
           },
         ),
       );
@@ -63,9 +89,26 @@ void main() {
         'updated_at': DateTime.utc(2026, 7, 14).toIso8601String(),
         'last_error': null,
       });
+      await v1.insert('activities', {
+        'id': 'legacy-run',
+        'status': 'completed',
+        'started_at': DateTime.utc(2026, 7, 14, 8).toIso8601String(),
+        'ended_at': DateTime.utc(2026, 7, 14, 9).toIso8601String(),
+        'elapsed_ms': 3600000,
+        'distance_m': 10000.0,
+        'elevation_gain_m': 50.0,
+      });
+      await v1.insert('activity_samples', {
+        'activity_id': 'legacy-run',
+        'sequence': 0,
+        'latitude': 31.8,
+        'longitude': 35.2,
+        'recorded_at': DateTime.utc(2026, 7, 14, 8).toIso8601String(),
+        'accuracy': 3.0,
+      });
       await v1.close();
 
-      // Reopen through AppDatabase (version 2) to trigger the migration.
+      // Reopen through AppDatabase (current version) to trigger the migration.
       final database = AppDatabase(
         factory: databaseFactoryFfi,
         databasePath: path,
@@ -78,6 +121,10 @@ void main() {
 
       final areas = await repository.loadOfflineAreas();
       expect(areas, hasLength(1));
+      final run = (await repository.loadActivities()).single;
+      expect(run.distanceMeters, 10000);
+      expect(run.samples.single.elapsed, isNull);
+      expect(run.lapMarks, isEmpty);
       expect(areas.single.id, 'legacy-area');
       expect(areas.single.sourceFormat, OfflineSourceFormat.rasterTiles);
 

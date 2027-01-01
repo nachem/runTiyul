@@ -152,6 +152,7 @@ service.
 | ACT-008 | The app shall prevent two simultaneous active activities. | A second start redirects to or resolves the existing activity. |
 | ACT-009 | Finished activities shall persist locally with summary and track. | Activity history survives app and device restart. |
 | ACT-010 | The user shall be able to delete an activity. | Deletion is confirmed and related track samples are removed transactionally. |
+| ACT-011 | The user shall be able to mark laps during a run. | **Lap** ends the current lap and starts the next; marks are saved immediately, survive a restart, and never change distance or time. Without marks, laps are counted every kilometre. |
 
 ### 4.6 Activity history
 
@@ -160,6 +161,7 @@ service.
 | HIS-001 | Activity history shall be sorted newest first by default. | Date, duration, distance, pace, and elevation gain are shown. |
 | HIS-002 | Activity details shall show the recorded track and summary. | The map fits the complete recorded track. |
 | HIS-003 | Empty, loading, and storage-error states shall be explicit. | Storage errors are surfaced and are not replaced with an empty success state. |
+| HIS-004 | Activity details shall show pace, speed, and lap statistics. | Moving time, average and moving pace, average and maximum speed, a pace/speed chart by distance, laps, and the fastest standard distances within the run are calculated on the device; pauses and GPS jumps cannot set a record. |
 
 ### 4.7 Offline map download
 

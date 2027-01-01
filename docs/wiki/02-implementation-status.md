@@ -568,10 +568,11 @@ connected, and no APK was installed, app data reset, or release published.
 | Live run on the main map (`NAV-012`) | Implemented, v1.4.8 candidate; analyzer/widget-tested, not device-verified | **Full map** and the Map destination show the ongoing run at full size with tracking controls and a compact metrics/guidance panel. Another selected route or an offline preview takes over until **Show run**. Recording continues through every view change in synthetic-GPS tests. |
 | Recording map tracking (`NAV-005`, `MAP-008`) | Implemented; analyzer/unit/widget-tested, physical-device motion unverified | Recording exposes persisted Follow position and **North up** / **Running direction** controls. Course-up uses the same quality-filtered moving course as navigation (speed/heading accuracy, then movement-bearing fallback), updates center and rotation atomically, and falls back north until a course exists. A one-finger drag disables only Follow position; pinch/double-tap zoom and rotation retain following. Follow updates and fresh-GPS recenter preserve the current camera zoom, so manual zoom remains effective. |
 | GPS activity tracking (`ACT-004`, `ACT-007`) | Implemented and emulator verified; Battery Saver device run pending | Start, permission request, pause, resume, finish, discard, timer, and persisted samples. Android uses a foreground location notification with a partial wake lock. Sample jump filtering now scales its plausibility window with elapsed fix time, accepts realistic delayed movement, and starts a zero-distance segment after a five-minute outage instead of rejecting all later positions against a stale anchor. A location-stream error persists a paused activity and shows an explicit GPS error rather than continuing to display recording. |
-| Live metrics | Implemented | Elapsed time, distance, average pace, and smoothed-threshold elevation gain are shown. Moving time is not calculated separately. |
+| Live metrics (`ACT-003`, `ACT-011`) | Implemented, unreleased; analyzer/unit/widget-tested, not device-verified | The recording screen shows elapsed time, distance, average pace, and elevation gain, plus current pace and speed over the last 30 seconds, current lap time and pace, and a **Lap** button. **Run statistics** opens the full live statistics, including moving time. |
 | Background recording | Configured, not physical-device verified | Geolocator foreground notification/background settings and platform permissions exist. |
 | Activity recovery | Implemented | Samples and summaries are written incrementally; interrupted active activities reload as paused. |
 | Activity history/detail/delete | Implemented; list/detail emulator verified, detail-map controls analyzer/test only | Completed activity appears in history with summary; the detail track map now uses the full map controls and auto-fits the recorded track. |
+| Activity statistics (`HIS-004`) | Implemented, unreleased; analyzer/unit/widget-tested, not device-verified | Details list moving time, average/moving pace, average/maximum speed, a touchable pace/speed chart, laps (marked and every 1 km), and the fastest 400 m to marathon within the run. Calculated from stored fixes, so earlier runs get them too. |
 | Activity GPX export | Implemented and serialization-tested | Activity samples export as a GPX 1.1 track through the native save dialog; the native dialog was not emulator-tested. |
 | Offline area selection | Implemented; analyzer/unit/widget-tested | Two corners, zoom, tile/storage/time estimates, adjustable caps, and confirmation. **MBTiles / vector** and **Current map: _layer_** remain visible. The tappable current-map choice routes locked selections through eligibility checks and seven-tap confirmation; it does not bypass provider authorization. Esri/Topographic need the separate authorized DEV profile/flag. Confirmed sources display `DEV`, persist the unlock on that device, and retain provider/format identity for resume/render/delete. |
 | Offline map download | Implemented; raster pacing analyzer/unit-tested, not device-verified | Provider-specific worker limits, request spacing, batch breaks, shared persisted `Retry-After` cooldowns, bounded transient retry, interruptible waits, progress persistence, and resume. Development raster uses one worker; approved-provider defaults allow four. See the 2026-09-22 hardening details below. Earlier basic download behavior was emulator-verified. |
@@ -646,12 +647,13 @@ controllers according to the target architecture.
 
 ## 4. Persistence
 
-SQLite schema version 2 creates:
+SQLite schema version 3 creates:
 
 - `routes`
 - `route_points`
 - `activities`
 - `activity_samples`
+- `activity_laps`
 - `offline_areas`
 - `tiles`
 - `offline_area_tiles`
@@ -681,6 +683,12 @@ written before the upgrade default to `rasterTiles` when read. A migration test
 creates a version-1 database and verifies the upgrade preserves existing areas.
 `OfflineArea.sourceFormat` records whether an area was produced by the per-tile
 raster downloader or by on-device vector-to-raster conversion.
+
+Schema version 3 adds a nullable `elapsed_ms` (recording time excluding pauses)
+to `activity_samples` and the `activity_laps` table. The same migration test
+verifies that an existing run is kept. For runs without `elapsed_ms`, only the
+total paused time is known; statistics take it out of the longest gaps between
+fixes and the details screen labels those lap times as estimates.
 
 Route updates preserve parent-row identity and activity links. Concurrent first
 access shares a pending database open; failed opens remain retryable. Existing
@@ -751,7 +759,8 @@ Implemented:
 - Accuracy rejection above 60 meters and implausible jump rejection above 200
   meters.
 - Incremental activity sample and summary transactions.
-- Elapsed time, geodesic distance, pace, and threshold-filtered elevation gain.
+- Elapsed and moving time, geodesic distance, average and current pace, speed,
+  marked and per-kilometre laps, and threshold-filtered elevation gain.
 - Active activity recovery as paused after process restart.
 - Route, recorded track, and current position map layers.
 - Sustained off-route and upcoming-junction detection with a visual banner,
@@ -778,8 +787,9 @@ Limitations:
 - A real physical-device screen-lock/background test has not been performed.
 - Emulator movement produced one persisted sample but did not emit enough
   sequential fixes to verify distance changes live.
-- Moving time is not distinct from elapsed time.
-- Current pace uses the full activity average, not a rolling window.
+- Statistics were checked with synthetic runs only, not with a real GPS track.
+  GPS noise while standing can count as slow movement.
+- GPX export does not contain laps.
 - Visual route-progress percentage is absent.
 - Recording Follow position, north-up/course-up rotation, forward recovery,
   exact-angle prompts, and overshoot behavior are not physical-device verified.
@@ -983,6 +993,7 @@ Earlier dated entries below remain historical evidence:
 
 | Command | Result |
 | --- | --- |
+| Activity statistics (2027-01-01) | All 407 tests passed, 119-file formatting was unchanged, and `flutter analyze --no-pub` reported no issues. Synthetic runs only; no build, device, or live GPS validation. |
 | Live run on the main map (2027-01-01) | All 379 tests passed and `flutter analyze --no-pub` reported no issues. Local only; no build, device, or live GPS validation. |
 | Public `v1.4.7+17` return-guidance release (2026-09-28) | All 375 tests, 107-file formatting, and full analysis passed. Tagged commit `f77c3db` passed CI `36427633897` and CodeQL `36427632478`. Release run `36427901900` passed signed Android identity/build, unsigned iOS packaging, checksums, provenance, and publication. Public APK (62,954,444 bytes) and IPA (16,072,739 bytes) independently match the manifest and GitHub digests. Android SDK inspection verifies the permanent certificate and `1.4.7+17`; both attestations verify the exact tag/workflow; stable latest URLs match. No mobile installation, outdoor GPS, or iOS runtime test occurred. |
 | Public `v1.4.6+16` non-road trail release (2026-09-24) | All 365 candidate tests, 105-file formatting, and full analysis passed. Tagged commit `7816c76` passed CI `36030535334` and CodeQL `36030534648`. [Release run 36030762592](https://github.com/nachem/runTiyul/actions/runs/36030762592) passed signed Android identity/build, unsigned iOS packaging, checksums, provenance, and publication. Public APK (62,905,152 bytes) and IPA (16,060,156 bytes) downloads independently match the manifest and GitHub digests. Android SDK inspection verifies the permanent certificate and `1.4.6+16`; both attestations verify the exact tagged workflow/source commit on GitHub-hosted runners; stable latest URLs return HTTP 200 with matching sizes. Hashes are in the [release notes](releases/v1.4.6.md). Mobile installation and field validation remain pending. |
