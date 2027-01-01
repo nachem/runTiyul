@@ -2,7 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/geo/distance.dart';
 
-enum RouteSource { manual, gpx }
+enum RouteSource { manual, gpx, online }
 
 class RoutePoint {
   const RoutePoint({

@@ -4,6 +4,7 @@ import '../../app/app_store.dart';
 import '../../models/offline_area.dart';
 import '../about/app_version_dialogs.dart';
 import '../offline_maps/offline_maps_screen.dart';
+import '../routes/online_routes_screen.dart';
 import 'trail_map.dart';
 
 /// A stable widget-key identity for the focused offline-area preview. It
@@ -43,6 +44,7 @@ class MapScreen extends StatelessWidget {
           showControls: true,
           controlsTop: offlineArea == null ? 16 : 104,
           autoFit: true,
+          onVisibleBoundsChanged: (bounds) => store.visibleMapBounds = bounds,
         ),
         Positioned(
           top: offlineArea == null ? 16 : 104,
@@ -52,6 +54,24 @@ class MapScreen extends StatelessWidget {
             elevation: 2,
             shape: const CircleBorder(),
             child: RunTiyulAboutButton(version: store.appVersion),
+          ),
+        ),
+        Positioned(
+          top: offlineArea == null ? 76 : 164,
+          left: 16,
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            elevation: 2,
+            shape: const CircleBorder(),
+            child: IconButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OnlineRoutesScreen(store: store),
+                ),
+              ),
+              tooltip: 'Find routes online',
+              icon: const Icon(Icons.travel_explore),
+            ),
           ),
         ),
         if (offlineArea != null)

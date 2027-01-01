@@ -520,6 +520,14 @@ The caller checks that the route is still current before persisting an async
 result. Route identity/source are stable, and optional GPX metadata is retained
 for points that remain within one meter.
 
+### 9.1.1 Online route search
+
+`OnlineRouteService` is the only module that contacts route and place search
+servers, and returns `Result` values so a failure is distinct from an empty
+area. `OsmRouteAssembler` is pure geometry. The screen shows places and routes
+independently as each answer arrives. Downloaded geometry is stored unchanged,
+without snapping or cleanup.
+
 ### 9.2 Download planning
 
 The planner converts geographic bounds and inclusive zoom levels to unique XYZ

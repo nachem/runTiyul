@@ -42,6 +42,8 @@ activity history remain available without uploading recorded runs.
   connectivity (airplane-mode capable).
 - **🗺️ GPX import & route builder** — bring in existing routes or build new ones
   by tapping real trails.
+- **🔎 Online route search** — find marked OpenStreetMap routes by map area or by
+  place and nature-area name, and save them for offline use.
 - **🏃 GPS activity recording** — track distance, pace, and elevation with
   filtering for clean stats.
 - **🧭 On-route navigation** — follow your line with off-route and junction

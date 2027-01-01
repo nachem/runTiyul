@@ -11,6 +11,7 @@ import '../../models/trail_route.dart';
 import '../../services/trail_network.dart';
 import '../../services/trail_router.dart';
 import '../../services/tile_store.dart';
+import 'online_routes_screen.dart';
 import 'route_editor_draft.dart';
 import '../map/trail_map.dart';
 
@@ -26,12 +27,21 @@ class RoutesScreen extends StatelessWidget {
   final VoidCallback onShowMap;
   final VoidCallback onStart;
 
+  void _findOnline(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => OnlineRoutesScreen(store: store)),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Routes'),
         actions: [
+          IconButton(
+            onPressed: () => _findOnline(context),
+            tooltip: 'Find routes online',
+            icon: const Icon(Icons.travel_explore),
+          ),
           IconButton(
             onPressed: store.importGpx,
             tooltip: 'Import GPX',
@@ -50,6 +60,7 @@ class RoutesScreen extends StatelessWidget {
       ),
       body: store.routes.isEmpty
           ? _EmptyRoutes(
+              onFindOnline: () => _findOnline(context),
               onImport: store.importGpx,
               onCreate: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -65,17 +76,20 @@ class RoutesScreen extends StatelessWidget {
                 return Card(
                   child: ListTile(
                     leading: CircleAvatar(
-                      child: Icon(
-                        route.source == RouteSource.gpx
-                            ? Icons.upload_file
-                            : Icons.edit_road,
-                      ),
+                      child: Icon(switch (route.source) {
+                        RouteSource.gpx => Icons.upload_file,
+                        RouteSource.online => Icons.travel_explore,
+                        RouteSource.manual => Icons.edit_road,
+                      }),
                     ),
                     title: Text(route.name),
                     subtitle: Text(
                       '${formatDistance(route.distanceMeters)}'
                       ' • ${route.points.length} points'
-                      ' • ${route.source.name.toUpperCase()}',
+                      ' • ${switch (route.source) {
+                        RouteSource.online => '© OpenStreetMap',
+                        final source => source.name.toUpperCase(),
+                      }}',
                     ),
                     trailing: IconButton(
                       onPressed: () => Navigator.of(context).push(
@@ -103,8 +117,13 @@ class RoutesScreen extends StatelessWidget {
 }
 
 class _EmptyRoutes extends StatelessWidget {
-  const _EmptyRoutes({required this.onImport, required this.onCreate});
+  const _EmptyRoutes({
+    required this.onFindOnline,
+    required this.onImport,
+    required this.onCreate,
+  });
 
+  final VoidCallback onFindOnline;
   final VoidCallback onImport;
   final VoidCallback onCreate;
 
@@ -128,13 +147,20 @@ class _EmptyRoutes extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Import a GPX file or tap points on the map to create a route.',
+              'Find a marked route online, import a GPX file, or tap points on '
+              'the map to create a route.',
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
             Wrap(
               spacing: 12,
+              alignment: WrapAlignment.center,
               children: [
+                OutlinedButton.icon(
+                  onPressed: onFindOnline,
+                  icon: const Icon(Icons.travel_explore),
+                  label: const Text('Find online'),
+                ),
                 OutlinedButton.icon(
                   onPressed: onImport,
                   icon: const Icon(Icons.file_upload_outlined),

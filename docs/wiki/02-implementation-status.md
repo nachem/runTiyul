@@ -46,6 +46,41 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
+### 2027-01-01 online route search (unreleased)
+
+**Find routes online** opens from the Map and Routes screens. It searches
+OpenStreetMap route relations for the visible area, or routes, places, and
+nature areas by name, previews a route, and saves it with the new
+`RouteSource.online` value. No schema change was needed, but an older app build
+cannot read a library containing an online route.
+
+- `online_route_service.dart` sends Overpass queries to
+  `overpass.private.coffee`, then to the per-continent backup
+  `ovp.dresel.systems` when the first is busy. Both are retried once after
+  10 seconds. An empty backup answer is not trusted, because that server holds
+  one continent per path. Places come from Nominatim at one request per second,
+  cached in memory, without search-as-you-type.
+- `osm_route_assembler.dart` joins unordered and reversed route members.
+- Build overrides: `TRAIL_OVERPASS_URL`, `TRAIL_OVERPASS_BACKUP_URL`, and
+  `TRAIL_PLACE_SEARCH_URL`.
+
+Validated with synthetic unit and widget tests, and on 2027-01-01 with live
+requests from a development machine: an area west of Jerusalem returned 70
+routes, three downloaded as single continuous lines, and name searches returned
+results. The main server was busy for 3 of 5 route requests; the backup answered
+each. Not run on a phone.
+
+Limitations: only routes mapped in OpenStreetMap are found; they carry no
+elevation; a national trail split into child routes may appear only as its
+sections; both route servers are volunteer-run without guaranteed availability;
+and Nominatim's policy expects apps to be able to switch service on request,
+which here needs an app update.
+
+Sources considered and not used: Waymarked Trails (same OpenStreetMap data, no
+published terms for other apps), Ride with GPS (account and API client
+required), Trailforks (API key by approval, no non-personal copying), and
+Outdooractive (business contract). `overpass-api.de` discourages app backends.
+
 ### 2026-09-28 out-and-back planning and active-run return guidance (released in v1.4.7)
 
 - **RTE-003:** the manual route editor now exposes **Return to start** once a
