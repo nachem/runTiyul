@@ -1,9 +1,8 @@
 name: Continuous integration
 
+# Manual only: GitHub automatically runs just the signed release build
+# (release.yml). Run format, analyze, and tests locally before merging.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -13,7 +12,7 @@ env:
   FLUTTER_VERSION: '3.44.6'
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,12 +44,3 @@ jobs:
 
       - name: Test
         run: flutter test --no-pub
-
-  dependency-review:
-    name: Review dependency changes
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Review dependency changes
-        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4

@@ -92,12 +92,13 @@ As of 2026-09-28:
   `ALLOW_AUTHORIZED_VIEW_RASTER_DEV_DOWNLOADS=true`; only then can the hidden
   seven-tap unlock promote Topographic and Satellite. Keep the flag disabled by
   default and do not infer provider permission for ordinary builds.
-- Pull-request CI, dependency review, Dependabot, SHA-pinned Actions, a fixed
+- `ci.yml` is manual-only since 2027-01-01 and dependency review is removed, so
+  run format, analyze, and the full test suite locally before every push.
+- Dependabot, SHA-pinned Actions, a fixed
   Flutter 3.44.6 release toolchain, checksums, and provenance are configured.
   Push CI run `35750005333` passed format, analyze, and tests; CodeQL run
   `35750004979` passed; Pages run `30808751792` passed. `v1.4.3` exercised
-  the release checksums and both provenance attestations. PR dependency review
-  has not been exercised yet.
+  the release checksums and both provenance attestations.
 - Contribution, conduct, support, privacy, and security policies plus issue/PR
   templates and CODEOWNERS are present. GitHub private vulnerability reporting,
   Dependabot security updates, secret scanning, and push protection are enabled;

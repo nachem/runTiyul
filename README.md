@@ -125,9 +125,9 @@ procedure are in the
 
 Three GitHub Actions workflows validate and distribute the project:
 
-- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)** — on pull requests
-  and pushes to `main`, it checks Dart formatting, runs static analysis, and
-  executes the Flutter test suite.
+- **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)** — manual
+  dispatch only; it checks Dart formatting, runs static analysis, and executes
+  the Flutter test suite. Run the same checks locally before merging.
 - **[`.github/workflows/release.yml`](.github/workflows/release.yml)** — on a
   pushed `v*` tag (or manual dispatch) it builds the Android APK on Ubuntu and an
   unsigned iOS `.ipa` on macOS, then publishes a GitHub Release with the stable

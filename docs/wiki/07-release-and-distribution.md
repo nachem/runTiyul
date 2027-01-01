@@ -15,7 +15,7 @@ hosted run or release.
 | Marketing/landing site | Static site in [`site/`](../../site/), deployed to GitHub Pages | Deployed and live at https://nachem.github.io/runTiyul/; run `30808751792` passed on 2026-08-03 |
 | Android artifact | `RunTiyul.apk` published to GitHub Releases | Permanently signed `v1.4.7+17` published (62,954,444 bytes); package/version/certificate, provenance, checksum, and stable latest URL independently verified on 2026-09-28 |
 | iOS artifact | `RunTiyul.ipa` (unsigned) published to GitHub Releases | `v1.4.7+17` published (16,072,739 bytes); checksum, provenance, and stable latest URL verified on 2026-09-28. On-device sideload remains unverified |
-| Pull-request validation | Format, analyzer, test, and dependency-review jobs in `ci.yml` | Push run `36427633897` passed formatting, analysis, and the complete committed-source test suite with Flutter 3.44.6. Dependency review awaits a pull request |
+| On-demand validation | Format, analyzer, and test job in `ci.yml`; manual dispatch only since 2027-01-01 | Push run `36427633897` passed formatting, analysis, and the complete committed-source test suite with Flutter 3.44.6. Dependency review was removed on 2027-01-01 |
 | Release supply chain | SHA-pinned Actions, least-privilege tokens, fixed Flutter version, APK identity gate, checksums, and GitHub provenance | Release run `36427901900` passed signing/identity, checksums, APK+IPA provenance, and publication for `v1.4.7` |
 | Community and security | Public policies/templates plus GitHub security settings | Community files implemented; private reporting, Dependabot alerts/security updates, secret scanning, and push protection enabled on 2026-08-01 |
 | License | [MIT](../../LICENSE), © Bernoulli Software | Implemented |
@@ -266,12 +266,14 @@ Deployed URL (once Pages is enabled): `https://nachem.github.io/runTiyul/`.
 
 ### `.github/workflows/ci.yml`
 
-- **Triggers:** pull requests, pushes to `main`, and manual dispatch.
+- **Triggers:** manual dispatch only. Since 2027-01-01, by owner decision,
+  GitHub automatically runs only the signed release build; format, analysis,
+  and tests are run locally before merging and tagging.
 - **Flutter validation:** pins Flutter 3.44.6, installs locked dependencies,
   checks Dart formatting, runs `flutter analyze --no-pub`, and executes
   `flutter test --no-pub`.
-- **Dependency review:** pull requests are checked with GitHub's dependency
-  review Action for newly introduced vulnerable dependencies.
+- **Dependency review:** removed on 2027-01-01. It failed on pull requests
+  because the repository's dependency graph is disabled.
 - **Safety:** read-only repository permission, non-persisted checkout
   credentials, concurrency cancellation for superseded runs, job timeouts, and
   immutable Action commit SHAs.
@@ -280,8 +282,7 @@ The equivalent local format, analyzer, and test commands passed on 2026-08-01,
 and checksum-verified `actionlint` 1.7.12 passed. Hosted push run
 [`30808751609`](https://github.com/nachem/runTiyul/actions/runs/30808751609)
 then passed setup, dependency installation, formatting, analysis, and tests on
-2026-08-03. Dependency review correctly skipped for that push and remains to be
-verified on a pull request.
+2026-08-03.
 
 ### `.github/workflows/release.yml`
 
@@ -334,7 +335,8 @@ verified on a pull request.
   open secret-scanning alerts. GitHub's dependency graph inventories 161
   packages and can produce an SPDX SBOM.
 - `main` has no branch protection or repository ruleset as of 2026-08-01. Add
-  required CI checks only after `ci.yml` has merged and completed successfully.
+  required CI checks only if `ci.yml` runs automatically again. (On 2027-01-01 a
+  ruleset requiring one code-owner approval was observed on `main`.)
 
 ### Community files
 
