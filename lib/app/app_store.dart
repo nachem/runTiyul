@@ -7,7 +7,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/errors/result.dart';
 import '../core/geo/distance.dart';
+import '../core/geo/elevation_profile.dart';
 import '../core/geo/geo_bounds.dart';
 import '../core/geo/location_sample_filter.dart';
 import '../core/geo/tile_math.dart';
@@ -20,6 +22,7 @@ import '../models/run_activity.dart';
 import '../models/trail_route.dart';
 import '../services/app_version_service.dart';
 import '../services/download_foreground_service.dart';
+import '../services/elevation_profile_service.dart';
 import '../services/forward_route_recovery.dart';
 import '../services/gpx_service.dart';
 import '../services/location_service.dart';
@@ -28,7 +31,9 @@ import '../services/navigation_alert_feedback.dart';
 import '../services/navigation_back_planner.dart';
 import '../services/navigation_monitor.dart';
 import '../services/offline_download_service.dart';
+import '../services/online_route_layer.dart';
 import '../services/online_route_service.dart';
+import '../services/route_choice_map.dart';
 import '../services/route_geometry_cleaner.dart';
 import '../services/route_trail_builder.dart';
 import '../services/tile_store.dart';
@@ -70,6 +75,7 @@ class AppStore extends ChangeNotifier {
     required this.vectorConverter,
     required this.routeTrailBuilder,
     required this.onlineRoutes,
+    required this.elevationProfiles,
     required this.backgroundDownloads,
     required this._navigationAlertFeedback,
     required this._publicRasterDevUnlockCompiled,
@@ -85,6 +91,10 @@ class AppStore extends ChangeNotifier {
   final VectorAreaConversionService vectorConverter;
   final RouteTrailBuilder routeTrailBuilder;
   final OnlineRouteService onlineRoutes;
+
+  /// Online routes drawn on the main map while the user has them turned on.
+  late final onlineRouteLayer = OnlineRouteLayer(onlineRoutes);
+  final ElevationProfileService elevationProfiles;
 
   /// Keeps downloads alive while the app is backgrounded (an Android foreground
   /// service; a no-op on other platforms).
@@ -243,9 +253,13 @@ class AppStore extends ChangeNotifier {
 
   StreamSubscription<Position>? _positionSubscription;
   Timer? _elapsedTimer;
+
+  /// Time since the last whole second counted by [_elapsedTimer].
+  final Stopwatch _sinceElapsedTick = Stopwatch();
   List<LatLng> _plannedNavRoute = const [];
   List<LatLng> _navRoute = const [];
   List<LatLng> _navJunctions = const [];
+  RouteChoiceMap? _navChoices;
   TrailNetwork _navTrailNetwork = const TrailNetwork([]);
   ForwardRouteRecoveryResult? _activeForwardRecovery;
   DateTime? _lastForwardRecoveryAttemptAt;
@@ -316,6 +330,12 @@ class AppStore extends ChangeNotifier {
         ),
       ),
       onlineRoutes: OnlineRouteService(),
+      elevationProfiles: ElevationProfileService(
+        config: MapProviderConfig.terrainSource(),
+        directory: Directory(
+          p.join(tileStore.root.parent.path, 'elevation_profiles'),
+        ),
+      ),
       backgroundDownloads: DownloadForegroundService(),
       navigationAlertFeedback: NavigationAlertFeedback.device(),
       publicRasterDevUnlockCompiled:
@@ -343,6 +363,7 @@ class AppStore extends ChangeNotifier {
     NavigationAlertFeedback? navigationAlertFeedback,
     RouteTrailBuilder? routeTrailBuilder,
     OnlineRouteService? onlineRoutes,
+    ElevationProfileService? elevationProfiles,
     LocationService locationService = const LocationService(),
     bool publicRasterDevUnlockCompiled = false,
     bool authorizedViewRasterDevUnlockCompiled = false,
@@ -374,6 +395,7 @@ class AppStore extends ChangeNotifier {
             ),
           ),
       onlineRoutes: onlineRoutes ?? OnlineRouteService(),
+      elevationProfiles: elevationProfiles ?? ElevationProfileService.offline(),
       locationService: locationService,
       backgroundDownloads: backgroundDownloads ?? DownloadForegroundService(),
       navigationAlertFeedback:
@@ -576,7 +598,7 @@ class AppStore extends ChangeNotifier {
           updatedAt: route.updatedAt,
         );
       }
-      await repository.saveRoute(route);
+      await _saveRoute(route);
       routes = [route, ...routes];
       selectedRoute = route;
       errorMessage = null;
@@ -609,7 +631,7 @@ class AppStore extends ChangeNotifier {
       points: points,
     );
     try {
-      await repository.saveRoute(route);
+      await _saveRoute(route);
       routes = [route, ...routes];
       // Browsing during a run must not change the route being followed.
       if (activeActivity == null) selectedRoute = route;
@@ -653,7 +675,7 @@ class AppStore extends ChangeNotifier {
           .toList(),
     );
     try {
-      await repository.saveRoute(route);
+      await _saveRoute(route);
       routes = [route, ...routes];
       selectedRoute = route;
       errorMessage = null;
@@ -706,7 +728,7 @@ class AppStore extends ChangeNotifier {
         return RouteSnapOutcome.unchanged;
       }
       final updated = _withGeometry(route, geometry);
-      await repository.saveRoute(updated);
+      await _saveRoute(updated);
       routes = routes
           .map((item) => item.id == updated.id ? updated : item)
           .toList();
@@ -786,7 +808,7 @@ class AppStore extends ChangeNotifier {
       points: _withGeometry(original, cleanedPoints).points,
     );
     try {
-      await repository.saveRoute(updated);
+      await _saveRoute(updated);
       routes = routes
           .map((item) => item.id == updated.id ? updated : item)
           .toList();
@@ -804,9 +826,54 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  /// Saves [route] and, when online, fetches its heights in the background so
+  /// its profile also opens offline.
+  Future<void> _saveRoute(TrailRoute route) async {
+    await repository.saveRoute(route);
+    unawaited(routeElevation(route));
+  }
+
+  /// RTE-015: the height profile of [route]. Set [saved] to false for a
+  /// preview, whose heights are not kept on disk.
+  Future<Result<ElevationProfile>> routeElevation(
+    TrailRoute route, {
+    bool saved = true,
+  }) => elevationProfiles.load(
+    ElevationPath(
+      [for (final point in route.points) point.latLng],
+      elevations: [for (final point in route.points) point.elevation],
+    ),
+    recordedSource: ElevationSource.file,
+    allowNetwork: mapTileMode != MapTileMode.offline,
+    cacheId: saved ? route.id : null,
+  );
+
+  /// RTE-015: the height profile of a recorded run.
+  Future<Result<ElevationProfile>> activityElevation(RunActivity activity) {
+    final samples = activity.samples;
+    return elevationProfiles.load(
+      ElevationPath(
+        [for (final sample in samples) sample.latLng],
+        elevations: [for (final sample in samples) sample.altitude],
+        // Recording adds no distance across a long outage; neither does this.
+        gaps: {
+          for (var i = 1; i < samples.length; i++)
+            if (samples[i].recordedAt.difference(samples[i - 1].recordedAt) >=
+                _locationSampleFilter.maximumContinuousGap)
+              i,
+        },
+      ),
+      recordedSource: ElevationSource.gps,
+      preferTerrain: true,
+      allowNetwork: mapTileMode != MapTileMode.offline,
+      cacheId: activity.id,
+    );
+  }
+
   Future<void> deleteRoute(TrailRoute route) async {
     try {
       await repository.deleteRoute(route.id);
+      unawaited(elevationProfiles.remove(route.id));
       routes = routes.where((item) => item.id != route.id).toList();
       if (selectedRoute?.id == route.id) selectedRoute = null;
       notifyListeners();
@@ -830,7 +897,7 @@ class AppStore extends ChangeNotifier {
       distanceMeters: route.distanceMeters,
     );
     try {
-      await repository.saveRoute(updated);
+      await _saveRoute(updated);
       routes = routes
           .map((item) => item.id == updated.id ? updated : item)
           .toList();
@@ -853,7 +920,7 @@ class AppStore extends ChangeNotifier {
       distanceMeters: route.distanceMeters,
     );
     try {
-      await repository.saveRoute(duplicate);
+      await _saveRoute(duplicate);
       routes = [duplicate, ...routes];
       selectedRoute = duplicate;
       notifyListeners();
@@ -1081,6 +1148,34 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  /// Ends the current lap of the run and starts the next one.
+  Future<void> markLap() async {
+    final activity = activeActivity;
+    if (activity == null || activity.status != ActivityStatus.recording) return;
+    final elapsed = _preciseElapsed(activity);
+    final previous = activity.lapMarks.lastOrNull?.elapsed ?? Duration.zero;
+    // An accidental double tap must not create an empty lap.
+    if (elapsed - previous < const Duration(seconds: 2)) return;
+    final updated = activity.copyWith(
+      lapMarks: [
+        ...activity.lapMarks,
+        LapMark(elapsed: elapsed, distanceMeters: activity.distanceMeters),
+      ],
+    );
+    activeActivity = updated;
+    _replaceActivity(updated, persist: false);
+    try {
+      await repository.appendLapMark(updated);
+    } on Object catch (error) {
+      final current = activeActivity;
+      if (current != null && current.id == activity.id) {
+        activeActivity = current.copyWith(lapMarks: activity.lapMarks);
+        _replaceActivity(activeActivity!, persist: false);
+      }
+      _setError('Could not save the lap: $error');
+    }
+  }
+
   Future<void> finishActivity() async {
     final activity = activeActivity;
     if (activity == null) return;
@@ -1093,6 +1188,7 @@ class AppStore extends ChangeNotifier {
     );
     try {
       await repository.updateActivity(completed);
+      unawaited(activityElevation(completed));
       _replaceActivity(completed);
       activeActivity = null;
       _endNavigation();
@@ -1110,6 +1206,7 @@ class AppStore extends ChangeNotifier {
     _elapsedTimer?.cancel();
     try {
       await repository.deleteActivity(activity.id);
+      unawaited(elevationProfiles.remove(activity.id));
       activities = activities.where((item) => item.id != activity.id).toList();
       activeActivity = null;
       _endNavigation();
@@ -1122,6 +1219,7 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteActivity(RunActivity activity) async {
     try {
       await repository.deleteActivity(activity.id);
+      unawaited(elevationProfiles.remove(activity.id));
       activities = activities.where((item) => item.id != activity.id).toList();
       notifyListeners();
     } on Object catch (error) {
@@ -1262,6 +1360,7 @@ class AppStore extends ChangeNotifier {
     _backNavigationDestination = null;
     _backNavigationLabel = null;
     _navJunctions = const [];
+    _navChoices = null;
     _navTrailNetwork = const TrailNetwork([]);
     _activeForwardRecovery = null;
     _lastForwardRecoveryAttemptAt = null;
@@ -1294,6 +1393,7 @@ class AppStore extends ChangeNotifier {
       _navigationNetworkCenter = position;
       _activeForwardRecovery = null;
       _lastForwardRecoveryAttemptAt = null;
+      _navChoices = RouteChoiceMap(network);
       _navJunctions = navAlertConfig.junctionEnabled
           ? network.junctions()
           : const [];
@@ -1315,6 +1415,7 @@ class AppStore extends ChangeNotifier {
     _plannedNavRoute = const [];
     _navRoute = const [];
     _navJunctions = const [];
+    _navChoices = null;
     _navTrailNetwork = const TrailNetwork([]);
     _activeForwardRecovery = null;
     _lastForwardRecoveryAttemptAt = null;
@@ -1349,6 +1450,7 @@ class AppStore extends ChangeNotifier {
       position,
       route: _navRoute,
       junctions: _navJunctions,
+      choices: _navChoices,
       headingDegrees: headingDegrees,
       timestamp: timestamp,
       elapsed: activeActivity?.elapsed ?? Duration.zero,
@@ -1409,13 +1511,23 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  Duration _preciseElapsed(RunActivity activity) {
+    final fraction = _sinceElapsedTick.elapsed;
+    const second = Duration(seconds: 1);
+    return activity.elapsed + (fraction < second ? fraction : second);
+  }
+
   void _startElapsedTimer() {
     _elapsedTimer?.cancel();
+    _sinceElapsedTick
+      ..reset()
+      ..start();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final activity = activeActivity;
       if (activity == null || activity.status != ActivityStatus.recording) {
         return;
       }
+      _sinceElapsedTick.reset();
       activeActivity = activity.copyWith(
         elapsed: activity.elapsed + const Duration(seconds: 1),
       );
@@ -1459,6 +1571,7 @@ class AppStore extends ChangeNotifier {
       altitude: position.altitude,
       speed: position.speed >= 0 ? position.speed : null,
       heading: position.heading >= 0 ? position.heading : null,
+      elapsed: _preciseElapsed(activity),
     );
     final updated = activity.copyWith(
       distanceMeters: activity.distanceMeters + addedDistance,
@@ -1889,6 +2002,8 @@ class AppStore extends ChangeNotifier {
     _positionSubscription?.cancel();
     _elapsedTimer?.cancel();
     if (_backgroundServiceActive) unawaited(backgroundDownloads.stop());
+    elevationProfiles.dispose();
+    onlineRouteLayer.dispose();
     unawaited(_navigationAlertFeedback.dispose());
     unawaited(
       _offlineWork.then((_) {

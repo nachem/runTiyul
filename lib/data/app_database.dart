@@ -30,7 +30,7 @@ class AppDatabase {
     final opened = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _createSchema,
         onUpgrade: _upgradeSchema,
@@ -92,9 +92,11 @@ class AppDatabase {
         altitude REAL,
         speed REAL,
         heading REAL,
+        elapsed_ms INTEGER,
         PRIMARY KEY(activity_id, sequence)
       )
     ''');
+    await _createActivityLaps(db);
     await db.execute('''
       CREATE TABLE offline_areas (
         id TEXT PRIMARY KEY,
@@ -144,6 +146,16 @@ class AppDatabase {
     ''');
   }
 
+  static Future<void> _createActivityLaps(Database db) => db.execute('''
+    CREATE TABLE activity_laps (
+      activity_id TEXT NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+      sequence INTEGER NOT NULL,
+      elapsed_ms INTEGER NOT NULL,
+      distance_m REAL NOT NULL,
+      PRIMARY KEY(activity_id, sequence)
+    )
+  ''');
+
   static Future<void> _upgradeSchema(
     Database db,
     int oldVersion,
@@ -153,6 +165,12 @@ class AppDatabase {
       await db.execute(
         'ALTER TABLE offline_areas ADD COLUMN source_format TEXT',
       );
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        'ALTER TABLE activity_samples ADD COLUMN elapsed_ms INTEGER',
+      );
+      await _createActivityLaps(db);
     }
   }
 }

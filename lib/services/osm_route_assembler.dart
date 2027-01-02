@@ -119,11 +119,25 @@ class OsmRouteAssembler {
   }
 
   static List<LatLng> _points(Object? geometry) => [
-    if (geometry is List)
-      for (final point in geometry)
-        if (point case {'lat': final num lat, 'lon': final num lon})
-          LatLng(lat.toDouble(), lon.toDouble()),
+    for (final piece in pieces(geometry)) ...piece,
   ];
+
+  /// Reads an Overpass geometry list. Points cut off at an area's edge are
+  /// null there, so the line is split instead of jumping across the gap.
+  static List<List<LatLng>> pieces(Object? geometry) {
+    final pieces = <List<LatLng>>[];
+    var open = false;
+    for (final point in geometry is List ? geometry : const <Object?>[]) {
+      if (point case {'lat': final num lat, 'lon': final num lon}) {
+        if (!open) pieces.add([]);
+        open = true;
+        pieces.last.add(LatLng(lat.toDouble(), lon.toDouble()));
+      } else {
+        open = false;
+      }
+    }
+    return pieces..removeWhere((piece) => piece.length < 2);
+  }
 
   static List<LatLng> _withoutRepeats(List<LatLng> line) => [
     for (var index = 0; index < line.length; index++)

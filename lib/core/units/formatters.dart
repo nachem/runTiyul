@@ -25,8 +25,17 @@ String formatDuration(Duration duration) {
 
 String formatPace(double meters, Duration movingTime) {
   if (meters < 1 || movingTime.inSeconds < 1) return '--:-- /km';
-  final secondsPerKm = movingTime.inSeconds * 1000 / meters;
-  final minutes = secondsPerKm ~/ 60;
-  final seconds = secondsPerKm.round().remainder(60);
-  return '$minutes:${seconds.toString().padLeft(2, '0')} /km';
+  return '${formatPaceValue(meters * 1000 / movingTime.inMilliseconds)} /km';
 }
+
+/// Minutes and seconds per kilometre, without the unit.
+String formatPaceValue(double? metersPerSecond) {
+  if (metersPerSecond == null || metersPerSecond <= 0) return '--:--';
+  final secondsPerKm = (1000 / metersPerSecond).round();
+  final seconds = secondsPerKm.remainder(60).toString().padLeft(2, '0');
+  return '${secondsPerKm ~/ 60}:$seconds';
+}
+
+/// Kilometres per hour, without the unit.
+String formatSpeedValue(double? metersPerSecond) =>
+    metersPerSecond == null ? '--' : (metersPerSecond * 3.6).toStringAsFixed(1);

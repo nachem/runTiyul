@@ -74,7 +74,13 @@ class AppRepository {
         whereArgs: [row['id']],
         orderBy: 'sequence',
       );
-      result.add(_activityFromRows(row, samples));
+      final laps = await db.query(
+        'activity_laps',
+        where: 'activity_id = ?',
+        whereArgs: [row['id']],
+        orderBy: 'sequence',
+      );
+      result.add(_activityFromRows(row, samples, laps));
     }
     return result;
   }
@@ -100,6 +106,7 @@ class AppRepository {
         'altitude': sample.altitude,
         'speed': sample.speed,
         'heading': sample.heading,
+        'elapsed_ms': sample.elapsed?.inMilliseconds,
       });
       await txn.update(
         'activities',
@@ -107,6 +114,18 @@ class AppRepository {
         where: 'id = ?',
         whereArgs: [activity.id],
       );
+    });
+  }
+
+  /// Saves the newest lap mark of [activity].
+  Future<void> appendLapMark(RunActivity activity) async {
+    final db = await _appDatabase.database;
+    final mark = activity.lapMarks.last;
+    await db.insert('activity_laps', {
+      'activity_id': activity.id,
+      'sequence': activity.lapMarks.length - 1,
+      'elapsed_ms': mark.elapsed.inMilliseconds,
+      'distance_m': mark.distanceMeters,
     });
   }
 
@@ -379,6 +398,7 @@ class AppRepository {
   RunActivity _activityFromRows(
     Map<String, Object?> row,
     List<Map<String, Object?>> samples,
+    List<Map<String, Object?>> laps,
   ) {
     return RunActivity(
       id: row['id']! as String,
@@ -401,6 +421,18 @@ class AppRepository {
               altitude: (sample['altitude'] as num?)?.toDouble(),
               speed: (sample['speed'] as num?)?.toDouble(),
               heading: (sample['heading'] as num?)?.toDouble(),
+              elapsed: switch (sample['elapsed_ms']) {
+                final int milliseconds => Duration(milliseconds: milliseconds),
+                _ => null,
+              },
+            ),
+          )
+          .toList(),
+      lapMarks: laps
+          .map(
+            (lap) => LapMark(
+              elapsed: Duration(milliseconds: lap['elapsed_ms']! as int),
+              distanceMeters: (lap['distance_m']! as num).toDouble(),
             ),
           )
           .toList(),

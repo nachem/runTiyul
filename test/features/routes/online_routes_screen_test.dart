@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:trail_runner/app/app_store.dart';
 import 'package:trail_runner/core/geo/geo_bounds.dart';
 import 'package:trail_runner/data/app_database.dart';
 import 'package:trail_runner/data/app_repository.dart';
+import 'package:trail_runner/features/map/map_screen.dart';
 import 'package:trail_runner/features/map/trail_map.dart';
 import 'package:trail_runner/features/routes/online_routes_screen.dart';
 import 'package:trail_runner/models/trail_route.dart';
@@ -56,7 +58,22 @@ Future<http.Response> _answer(http.Request request) async {
   }
   final query = request.bodyFields['data']!;
   final List<Object?> elements;
-  if (query.contains('out geom')) {
+  if (query.contains('out skel geom')) {
+    elements = [
+      for (final id in [1, 2]) ...[
+        {
+          'type': 'relation',
+          'id': id,
+          'members': [_way(31.70, 31.80)],
+        },
+        {
+          'type': 'route',
+          'id': id,
+          'tags': {'length': '11100'},
+        },
+      ],
+    ];
+  } else if (query.contains('out geom')) {
     elements = [
       {
         'type': 'relation',
@@ -74,7 +91,13 @@ Future<http.Response> _answer(http.Request request) async {
           'type': 'relation',
           'id': id,
           'bounds': _box,
-          'tags': {'type': 'route', 'route': kind, 'name': name},
+          'tags': {
+            'type': 'route',
+            'route': kind,
+            'name': name,
+            'network': 'lwn',
+            'osmc:symbol': 'red:white:red_stripe',
+          },
         },
     ];
   }
@@ -157,6 +180,75 @@ void main() {
     ))!.single;
     expect(saved.source, RouteSource.online);
     expect(saved.points.map((point) => point.latitude), [31.70, 31.72]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('RTE-018: main map shows the routes in view when turned on', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 932);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: MapScreen(store: store)));
+    await tester.pumpAndSettle();
+    final layer = find.byKey(const ValueKey('found-routes'));
+    expect(layer, findsNothing);
+
+    store.onlineRouteLayer.show(
+      store.visibleMapBounds!,
+      13,
+      allowNetwork: true,
+    );
+    await tester.tap(find.byTooltip('Show online routes on the map'));
+    await tester.pumpAndSettle();
+    expect(layer, findsOneWidget);
+    expect(find.text('1 route. Tap one for details.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hide online routes'));
+    await tester.pumpAndSettle();
+    expect(layer, findsNothing);
+  });
+
+  testWidgets('RTE-017: draws found routes and opens the tapped one', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Search this area'));
+    await tester.pumpAndSettle();
+    TrailMap map() => tester.widget<TrailMap>(find.byType(TrailMap));
+    expect(map().foundRoutes.single.color, Colors.red.shade700);
+    expect(find.text('11.10 km'), findsOneWidget);
+    expect(
+      find.text('Hiking route \u2022 Local \u2022 Red marking'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.hiking), findsOneWidget);
+
+    // Away from every line nothing opens.
+    map().onTap!(const LatLng(31.75, 35.19));
+    await tester.pumpAndSettle();
+    expect(map().route, isNull);
+
+    // Two routes share the trail, so the tap asks which one.
+    await tester.tap(find.text('Cycling'));
+    await tester.pumpAndSettle();
+    expect(map().foundRoutes, hasLength(2));
+    map().onTap!(const LatLng(31.75, 35.1001));
+    await tester.pumpAndSettle();
+    expect(find.text('Routes on this trail'), findsOneWidget);
+    await tester.tap(find.text('Ridge Trail').last);
+    await tester.pumpAndSettle();
+    expect(map().route?.name, 'Ridge Trail');
+    expect(map().foundRoutes, isEmpty);
+    expect(
+      find.text('2.22 km \u2022 Hiking route \u2022 Local'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Marking'),
+      80,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(tester.takeException(), isNull);
   });
 

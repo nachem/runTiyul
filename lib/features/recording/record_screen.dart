@@ -6,7 +6,9 @@ import 'package:latlong2/latlong.dart';
 import '../../app/app_store.dart';
 import '../../core/units/formatters.dart';
 import '../../models/run_activity.dart';
+import '../../services/activity_statistics.dart';
 import '../../services/navigation_monitor.dart';
+import '../activities/activity_statistics_view.dart';
 import '../map/trail_map.dart';
 import 'active_run_map.dart';
 
@@ -25,6 +27,16 @@ class RecordScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Record activity'),
         actions: [
+          if (activity != null)
+            IconButton(
+              tooltip: 'Run statistics',
+              icon: const Icon(Icons.query_stats),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => LiveStatisticsScreen(store: store),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'Alerts',
             icon: const Icon(Icons.notifications_active_outlined),
@@ -188,6 +200,8 @@ class _ActiveRecordingState extends State<_ActiveRecording> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final activity = widget.activity;
+    final speed = currentSpeed(activity);
+    final lap = currentLap(activity);
     return Column(
       children: [
         Expanded(
@@ -252,7 +266,7 @@ class _ActiveRecordingState extends State<_ActiveRecording> {
                     value: formatDistance(activity.distanceMeters),
                   ),
                   RunMetric(
-                    label: 'PACE',
+                    label: 'AVG PACE',
                     value: formatPace(
                       activity.distanceMeters,
                       activity.elapsed,
@@ -264,23 +278,56 @@ class _ActiveRecordingState extends State<_ActiveRecording> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  key: const ValueKey('navigate-back-action'),
-                  onPressed:
-                      store.canNavigateBackHome ||
-                          store.canNavigateBackToRoutePoint
-                      ? () => _showBackOptions(context)
-                      : null,
-                  icon: const Icon(Icons.alt_route),
-                  label: Text(
-                    store.navigatingBack
-                        ? 'Change back destination'
-                        : 'Navigate back',
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  RunMetric(
+                    label: 'PACE NOW',
+                    value: '${formatPaceValue(speed)} /km',
                   ),
-                ),
+                  RunMetric(
+                    label: 'SPEED',
+                    value: '${formatSpeedValue(speed)} km/h',
+                  ),
+                  RunMetric(
+                    label: 'LAP ${lap.number}',
+                    value: formatDuration(lap.elapsed),
+                  ),
+                  RunMetric(
+                    label: 'LAP PACE',
+                    value: '${formatPaceValue(lap.speed)} /km',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('navigate-back-action'),
+                      onPressed:
+                          store.canNavigateBackHome ||
+                              store.canNavigateBackToRoutePoint
+                          ? () => _showBackOptions(context)
+                          : null,
+                      icon: const Icon(Icons.alt_route),
+                      label: Text(
+                        store.navigatingBack
+                            ? 'Change back destination'
+                            : 'Navigate back',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    key: const ValueKey('mark-lap'),
+                    onPressed: activity.status == ActivityStatus.recording
+                        ? () => unawaited(store.markLap())
+                        : null,
+                    icon: const Icon(Icons.flag_outlined),
+                    label: const Text('Lap'),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               Row(
@@ -606,6 +653,34 @@ class _AlertSettingsSheetState extends State<AlertSettingsSheet> {
                               _config = _config.copyWith(junctionMeters: value),
                         )
                       : null,
+                ),
+              ),
+              SwitchListTile(
+                key: const ValueKey('announce-straight'),
+                value: _config.straightEnabled,
+                onChanged: _config.junctionEnabled
+                    ? (value) => setState(
+                        () =>
+                            _config = _config.copyWith(straightEnabled: value),
+                      )
+                    : null,
+                title: const Text('Announce "continue straight"'),
+                subtitle: const Text(
+                  'When off, crossings where you go straight on are silent.',
+                ),
+              ),
+              SwitchListTile(
+                key: const ValueKey('announce-every-bend'),
+                value: _config.bendsEnabled,
+                onChanged: _config.junctionEnabled
+                    ? (value) => setState(
+                        () => _config = _config.copyWith(bendsEnabled: value),
+                      )
+                    : null,
+                title: const Text('Announce every bend'),
+                subtitle: const Text(
+                  'When off, turns are announced only where there is another '
+                  'way to go, or where the map has no paths to check.',
                 ),
               ),
               const Divider(),

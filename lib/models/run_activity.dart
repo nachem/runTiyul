@@ -11,6 +11,7 @@ class ActivitySample {
     this.altitude,
     this.speed,
     this.heading,
+    this.elapsed,
   });
 
   final double latitude;
@@ -21,7 +22,19 @@ class ActivitySample {
   final double? speed;
   final double? heading;
 
+  /// Recording time at this fix, excluding pauses. Null for runs recorded
+  /// before database version 3.
+  final Duration? elapsed;
+
   LatLng get latLng => LatLng(latitude, longitude);
+}
+
+/// The point of a run at which the runner pressed Lap.
+class LapMark {
+  const LapMark({required this.elapsed, required this.distanceMeters});
+
+  final Duration elapsed;
+  final double distanceMeters;
 }
 
 class RunActivity {
@@ -35,6 +48,7 @@ class RunActivity {
     required this.samples,
     this.routeId,
     this.endedAt,
+    this.lapMarks = const [],
   });
 
   final String id;
@@ -46,6 +60,7 @@ class RunActivity {
   final double distanceMeters;
   final double elevationGainMeters;
   final List<ActivitySample> samples;
+  final List<LapMark> lapMarks;
 
   RunActivity copyWith({
     ActivityStatus? status,
@@ -54,6 +69,7 @@ class RunActivity {
     double? distanceMeters,
     double? elevationGainMeters,
     List<ActivitySample>? samples,
+    List<LapMark>? lapMarks,
   }) {
     return RunActivity(
       id: id,
@@ -65,6 +81,7 @@ class RunActivity {
       distanceMeters: distanceMeters ?? this.distanceMeters,
       elevationGainMeters: elevationGainMeters ?? this.elevationGainMeters,
       samples: samples ?? this.samples,
+      lapMarks: lapMarks ?? this.lapMarks,
     );
   }
 }

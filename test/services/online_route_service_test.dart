@@ -159,6 +159,82 @@ void main() {
     });
   });
 
+  group('RTE-017 lines and details', () {
+    test('splits lines at the area edge and reads full lengths', () async {
+      late String query;
+      final service = OnlineRouteService(
+        client: MockClient((request) async {
+          query = request.bodyFields['data']!;
+          return _json([
+            {
+              'type': 'relation',
+              'id': 1,
+              'members': [
+                {
+                  'type': 'way',
+                  'geometry': [
+                    {'lat': 31.71, 'lon': 35.1},
+                    {'lat': 31.72, 'lon': 35.1},
+                    null,
+                    {'lat': 31.74, 'lon': 35.1},
+                    {'lat': 31.75, 'lon': 35.1},
+                  ],
+                },
+                {'type': 'node', 'lat': 31.7, 'lon': 35.1},
+                {'type': 'way', 'geometry': <Object?>[]},
+              ],
+            },
+            {
+              'type': 'route',
+              'id': 1,
+              'tags': {'length': '7089.322'},
+            },
+          ]);
+        }),
+      );
+      const route = OnlineRoute(id: 1, name: 'A', kind: OnlineRouteKind.foot);
+      final lines = (await service.lines([route], within: _area)).valueOrNull!;
+      expect(query, contains('relation(id:1)'));
+      expect(query, contains('geom(31.70000,35.00000'));
+      expect(lines.pieces[1], hasLength(2));
+      expect(lines.pieces[1]!.every((piece) => piece.length == 2), isTrue);
+      expect(lines.lengths[1], closeTo(7089, 1));
+    });
+
+    test('describes what a route is', () async {
+      final service = OnlineRouteService(
+        client: MockClient(
+          (_) async => _json([
+            {
+              'type': 'relation',
+              'id': 1,
+              'tags': {
+                'type': 'route',
+                'route': 'hiking',
+                'network': 'lwn',
+                'osmc:symbol': 'red:white:red_stripe',
+                'ref': '9347',
+                'name': 'Ridge',
+                'roundtrip': 'yes',
+                'description': 'Along the ridge',
+              },
+            },
+          ]),
+        ),
+      );
+      final route = (await service.routesInArea(_area)).valueOrNull!.single;
+      expect(route.marking, 'red');
+      expect(route.facts, {
+        'Type': 'Hiking route',
+        'Reach': 'Local',
+        'Shape': 'Round trip',
+        'Marking': 'Red',
+        'Number': '9347',
+        'About': 'Along the ridge',
+      });
+    });
+  });
+
   group('RTE-013 name search', () {
     test('ranks an exact route name before nearer ones', () async {
       final service = OnlineRouteService(

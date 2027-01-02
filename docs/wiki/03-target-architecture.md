@@ -187,6 +187,7 @@ Suggested tables:
 - `route_points`
 - `activities`
 - `activity_samples`
+- `activity_laps`
 - `offline_areas`
 - `tiles`
 - `offline_area_tiles`
@@ -206,7 +207,7 @@ Required constraints:
 - Cascade behavior explicitly selected and tested.
 - Schema changes use ordered, transactional migrations.
 
-The implemented v2 database coalesces concurrent first-open requests. Updates
+The implemented v3 database coalesces concurrent first-open requests. Updates
 to route parents use update/insert rather than SQLite REPLACE, preserving
 activity foreign keys; REPLACE's implicit delete is not an update operation.
 
@@ -271,7 +272,9 @@ runner-relative direction when a usable heading exists, distance trend since
 the previous reminder, monotonic completed/remaining route distance, exact
 maneuver geometry, and an optional strict forward-recovery path.
 `RouteManeuverPlanner` computes signed turn angles from geometry and mapped
-junctions. `NavigationMonitor` owns configurable reminder/progress milestones,
+junctions, and drops bends where `RouteChoiceMap` shows no other mapped way to
+take. Unmapped bends are kept, because silence could hide a real turn.
+`NavigationMonitor` owns configurable reminder/progress milestones,
 advance/apex maneuver phases, consecutive-turn grouping, and overshoot grace so
 GPS jitter, widget rebuilds, and audio completion cannot re-arm them
 accidentally. Off-route and maneuver events take priority over progress on the
@@ -353,12 +356,19 @@ zoom, retaining any further zoom adjustment made while the fix is pending.
 
 - Distance: geodesic distance between accepted sequential points.
 - Elapsed time: wall duration from start excluding no period.
-- Moving time: accepted moving intervals, with a documented movement threshold.
-- Current pace: smoothed recent distance/time window, not one noisy speed
-  sample.
-- Average pace: moving time divided by accepted distance.
-- Elevation gain: positive changes after accuracy checks and smoothing; missing
-  altitude yields unavailable, not zero.
+- Moving time: intervals between accepted fixes at 0.4 m/s or faster.
+- Current pace and speed: accepted distance over the last 30 seconds of
+  recording time, not one noisy speed sample; unavailable when standing.
+- Average pace and speed: elapsed time, excluding pauses, and accepted distance.
+  Moving pace uses moving time instead.
+- Maximum speed: highest speed held for at least 15 seconds.
+- Laps: every 1 km, interpolated between fixes, or as marked with **Lap**.
+- Fastest distances: shortest time for the distance anywhere in the run. A step
+  faster than 12 m/s and longer than 20 m is a GPS jump or movement while
+  paused; speeds and fastest distances never span it.
+- Height profile, ascent, and descent: evenly spaced, smoothed heights; climbs
+  count between turning points at least 3 m apart (5 m for GPS altitude).
+  Missing altitude yields unavailable, not zero.
 - Route progress: nearest plausible route segment with monotonic forward bias;
   configurable distance/time milestones fire only while on route.
 - Off-route: distance to route exceeds threshold for a sustained duration and
@@ -533,6 +543,12 @@ area. `OsmRouteAssembler` is pure geometry. The screen shows places and routes
 independently as each answer arrives. Downloaded geometry is stored unchanged,
 without snapping or cleanup.
 
+Map lines (`RTE-017`, `RTE-018`) are fetched separately, cut to the area, and
+used only for drawing; following a route always needs its download.
+`OnlineRouteLayer` holds the main map's switch, loading, and messages, and is
+owned by `AppStore` so that it survives tab changes. `selectRoutesForZoom` is
+the single place that decides how many routes a zoom level shows.
+
 ### 9.2 Download planning
 
 The planner converts geographic bounds and inclusive zoom levels to unique XYZ
@@ -614,6 +630,8 @@ Topographic data rules for the implemented raster renderer:
 - Converted-vector areas may fetch Terrarium only inside the conversion
   workflow. Decode, contour/hillshade rendering, and parent-tile reuse remain
   in memory; only the final composited PNG enters `TileStore` and SQLite.
+- Height profiles (`RTE-015`) may look up Terrarium heights along one route or
+  run, never in Offline mode. Only the sampled heights are kept, not tiles.
 - Terrain attribution is retained alongside basemap attribution even though raw
   terrain files are discarded.
 

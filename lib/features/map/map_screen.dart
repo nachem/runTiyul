@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../app/app_store.dart';
 import '../../models/offline_area.dart';
+import '../../services/online_route_layer.dart';
+import '../../services/tile_store.dart';
 import '../about/app_version_dialogs.dart';
 import '../offline_maps/offline_maps_screen.dart';
 import '../recording/active_run_map.dart';
+import '../routes/found_routes.dart';
 import '../routes/online_routes_screen.dart';
 import 'trail_map.dart';
 
@@ -32,10 +38,37 @@ class MapScreen extends StatelessWidget {
   /// Opens the Record tab from the ongoing-run panel.
   final VoidCallback? onShowRunControls;
 
+  /// Opens the online route drawn under [point] with its details.
+  Future<void> _openTapped(
+    BuildContext context,
+    LatLng point,
+    double widthPixels,
+  ) async {
+    final view = store.visibleMapBounds;
+    if (view == null) return;
+    final layer = store.onlineRouteLayer;
+    final route = await pickFoundRoute(
+      context,
+      point: point,
+      view: view,
+      widthPixels: widthPixels,
+      routes: layer.routes,
+      lines: layer.lines,
+    );
+    if (route == null || !context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OnlineRoutesScreen(store: store, initialRoute: route),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final offlineArea = store.focusedOfflineArea;
     final activity = store.activeActivity;
+    final layer = store.onlineRouteLayer;
+    final planning = activity == null || !store.mapShowsActiveRun;
     final map = Stack(
       children: [
         if (activity != null && store.mapShowsActiveRun)
@@ -46,18 +79,36 @@ class MapScreen extends StatelessWidget {
             initialZoom: 15,
           )
         else
-          TrailMap(
-            key: ValueKey(offlineAreaMapKey(offlineArea)),
-            store: store,
-            route: store.selectedRoute,
-            routes: store.routes,
-            selection: offlineArea?.bounds,
-            initialCenter: offlineArea?.bounds.center,
-            initialZoom: offlineArea?.minZoom.toDouble(),
-            showControls: true,
-            controlsTop: offlineArea == null ? 16 : 104,
-            autoFit: true,
-            onVisibleBoundsChanged: (bounds) => store.visibleMapBounds = bounds,
+          LayoutBuilder(
+            builder: (context, constraints) => ListenableBuilder(
+              listenable: layer,
+              builder: (context, _) => TrailMap(
+                key: ValueKey(offlineAreaMapKey(offlineArea)),
+                store: store,
+                route: store.selectedRoute,
+                routes: store.routes,
+                foundRoutes: foundRouteLines(layer.routes, layer.lines),
+                selection: offlineArea?.bounds,
+                initialCenter: offlineArea?.bounds.center,
+                initialZoom: offlineArea?.minZoom.toDouble(),
+                showControls: true,
+                controlsTop: offlineArea == null ? 16 : 104,
+                autoFit: true,
+                onTap: layer.routes.isEmpty
+                    ? null
+                    : (point) => unawaited(
+                        _openTapped(context, point, constraints.maxWidth),
+                      ),
+                onVisibleBoundsChanged: (bounds) {
+                  store.visibleMapBounds = bounds;
+                  layer.show(
+                    bounds,
+                    zoomForBounds(bounds, constraints.maxWidth),
+                    allowNetwork: store.mapTileMode != MapTileMode.offline,
+                  );
+                },
+              ),
+            ),
           ),
         Positioned(
           top: offlineArea == null ? 16 : 104,
@@ -94,6 +145,16 @@ class MapScreen extends StatelessWidget {
             ),
           ),
         ),
+        if (planning && offlineArea == null)
+          Positioned(
+            top: 136,
+            left: 16,
+            right: 88,
+            child: ListenableBuilder(
+              listenable: layer,
+              builder: (context, _) => _OnlineRouteSwitch(layer: layer),
+            ),
+          ),
         if (offlineArea != null)
           Positioned(
             top: 16,
@@ -143,6 +204,58 @@ class MapScreen extends StatelessWidget {
           activity: activity,
           onShowControls: onShowRunControls,
         ),
+      ],
+    );
+  }
+}
+
+/// Turns the online routes on the map on or off and says what is shown.
+class _OnlineRouteSwitch extends StatelessWidget {
+  const _OnlineRouteSwitch({required this.layer});
+
+  final OnlineRouteLayer layer;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Material(
+          color: layer.enabled
+              ? colors.primaryContainer
+              : colors.surfaceContainerHigh,
+          elevation: 2,
+          shape: const CircleBorder(),
+          child: IconButton(
+            onPressed: layer.toggle,
+            isSelected: layer.enabled,
+            tooltip: layer.enabled
+                ? 'Hide online routes'
+                : 'Show online routes on the map',
+            icon: const Icon(Icons.route_outlined),
+            selectedIcon: const Icon(Icons.route),
+          ),
+        ),
+        if (layer.message.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: Material(
+              color: colors.surfaceContainerHigh,
+              elevation: 2,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Text(
+                  layer.message,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

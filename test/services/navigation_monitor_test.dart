@@ -236,6 +236,7 @@ void main() {
   test('junction alert takes priority over a progress milestone', () {
     final monitor = NavigationMonitor(
       config: const NavAlertConfig(
+        straightEnabled: true,
         offRouteEnabled: false,
         junctionMeters: 100,
         progressDistanceMeters: 100,
@@ -260,7 +261,11 @@ void main() {
 
   test('junction alerts in advance and again through a small overshoot', () {
     final monitor = NavigationMonitor(
-      config: const NavAlertConfig(offRouteEnabled: false, junctionMeters: 25),
+      config: const NavAlertConfig(
+        straightEnabled: true,
+        offRouteEnabled: false,
+        junctionMeters: 25,
+      ),
     );
     const line = [LatLng(0, 0), LatLng(0, 0.01)];
     const junction = LatLng(0, 0.005);
@@ -339,7 +344,11 @@ void main() {
 
   test('junction reports continue straight when the route does not turn', () {
     final monitor = NavigationMonitor(
-      config: const NavAlertConfig(offRouteEnabled: false, junctionMeters: 300),
+      config: const NavAlertConfig(
+        straightEnabled: true,
+        offRouteEnabled: false,
+        junctionMeters: 300,
+      ),
     );
     const straight = [LatLng(0, 0), LatLng(0, 0.004)];
     final status = monitor.update(
@@ -367,7 +376,11 @@ void main() {
 
   test('nearby maneuvers are exposed as one consecutive instruction', () {
     final monitor = NavigationMonitor(
-      config: const NavAlertConfig(offRouteEnabled: false, junctionMeters: 100),
+      config: const NavAlertConfig(
+        straightEnabled: true,
+        offRouteEnabled: false,
+        junctionMeters: 100,
+      ),
     );
     const routeWithQuickTurn = [
       LatLng(0, 0),

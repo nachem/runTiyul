@@ -9,16 +9,22 @@ import '../../core/errors/result.dart';
 import '../../core/geo/geo_bounds.dart';
 import '../../core/units/formatters.dart';
 import '../../models/trail_route.dart';
+import '../../services/online_route_layer.dart';
 import '../../services/online_route_service.dart';
 import '../../services/tile_store.dart';
+import '../elevation/elevation_profile_card.dart';
 import '../map/trail_map.dart';
+import 'found_routes.dart';
 
 /// Searches OpenStreetMap for marked routes in the map area, or for routes,
 /// places, and nature areas by name, and saves a chosen route on the device.
 class OnlineRoutesScreen extends StatefulWidget {
-  const OnlineRoutesScreen({super.key, required this.store});
+  const OnlineRoutesScreen({super.key, required this.store, this.initialRoute});
 
   final AppStore store;
+
+  /// A route to open right away, such as one tapped on the main map.
+  final OnlineRoute? initialRoute;
 
   @override
   State<OnlineRoutesScreen> createState() => _OnlineRoutesScreenState();
@@ -26,13 +32,24 @@ class OnlineRoutesScreen extends StatefulWidget {
 
 class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
   final _query = TextEditingController();
+  final _highlight = ValueNotifier<LatLng?>(null);
   late final GeoBounds? _startBounds = widget.store.visibleMapBounds;
   GeoBounds? _visibleBounds;
+  Timer? _viewSettle;
 
   /// The place being looked at, outlined on the map.
   GeoBounds? _area;
   List<OnlineRoute> _routes = const [];
   List<OnlinePlace> _places = const [];
+
+  /// Map lines of [_routes]. They arrive after the list.
+  RouteLines _lines = const RouteLines();
+  var _linesLoading = false;
+  String _linesProblem = '';
+
+  /// What the map frames when no route is previewed.
+  GeoBounds? _focus;
+  final _mapKey = GlobalKey();
   String _message =
       'Search the area on the map, or look for a route, place, or nature area '
       'by name.';
@@ -49,8 +66,20 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
   TrailRoute? _preview;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.initialRoute case final route?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openRoute(route));
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _viewSettle?.cancel();
     _query.dispose();
+    _highlight.dispose();
     super.dispose();
   }
 
@@ -84,22 +113,99 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
     });
   }
 
+  void _setRoutes(List<OnlineRoute> routes) {
+    _routes = routes;
+    _lines = const RouteLines();
+    _linesLoading = false;
+    _linesProblem = '';
+  }
+
+  Future<void> _loadLines({GeoBounds? within}) async {
+    final routes = _routes;
+    if (routes.isEmpty) return;
+    setState(() => _linesLoading = true);
+    final result = await widget.store.onlineRoutes.lines(
+      routes,
+      within: within,
+    );
+    // A newer search has its own lines.
+    if (!mounted || !identical(routes, _routes)) return;
+    setState(() {
+      _linesLoading = false;
+      result.fold(
+        (lines) => _lines = lines,
+        (_) => _linesProblem =
+            'The routes could not be drawn on the map. Tap one in the list to '
+            'see it.',
+      );
+    });
+  }
+
+  List<OnlineRoute> get _shownRoutes => [
+    for (final route in _routes)
+      if (_showCycling || route.kind == OnlineRouteKind.foot) route,
+  ];
+
+  /// The routes to draw, fewer when zoomed out.
+  RouteSelection get _drawn {
+    final view = _visibleBounds ?? _startBounds;
+    // The map spans the screen. Its own size is not readable while building.
+    final width = MediaQuery.sizeOf(context).width;
+    return selectRoutesForZoom(
+      _shownRoutes,
+      _lines,
+      zoom: view == null
+          ? OnlineRouteLayer.minZoom
+          : zoomForBounds(view, width),
+      view: view,
+    );
+  }
+
+  /// Redraws once the map rests, because the zoom decides what is drawn.
+  void _viewChanged(GeoBounds bounds) {
+    _visibleBounds = bounds;
+    _viewSettle?.cancel();
+    _viewSettle = Timer(const Duration(milliseconds: 250), () {
+      if (_routes.isNotEmpty && _preview == null) setState(() {});
+    });
+  }
+
+  Future<void> _tapMap(LatLng point) async {
+    final view = _visibleBounds;
+    final width = _mapKey.currentContext?.size?.width;
+    if (_busy || _preview != null || view == null || width == null) return;
+    final route = await pickFoundRoute(
+      context,
+      point: point,
+      view: view,
+      widthPixels: width,
+      routes: _drawn.routes,
+      lines: _lines,
+    );
+    if (route != null && mounted) await _openRoute(route);
+  }
+
   void _clearPreview() {
     _route = null;
     _sections = const [];
     _preview = null;
+    _highlight.value = null;
   }
 
   Future<void> _searchArea(GeoBounds? bounds) async {
     if (bounds == null) return;
+    var found = false;
     await _load(() => widget.store.onlineRoutes.routesInArea(bounds), (routes) {
+      found = true;
       _clearPreview();
       _places = const [];
-      _routes = routes;
+      _setRoutes(routes);
+      _focus = _area == null ? bounds : null;
       if (routes.isEmpty) {
         _message = 'No marked routes are mapped in this area.';
       }
     });
+    if (found) await _loadLines(within: bounds);
   }
 
   Future<void> _searchName() async {
@@ -112,7 +218,8 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
     setState(() {
       _clearPreview();
       _area = null;
-      _routes = const [];
+      _focus = null;
+      _setRoutes(const []);
       _places = const [];
       _message = 'Searching\u2026';
     });
@@ -136,10 +243,18 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
         service.places(_query.text, nearby: _visibleBounds ?? _startBounds),
         (places) => _places = places,
       ),
-      show(
-        service.routesByName(_query.text, center),
-        (routes) => _routes = routes,
-      ),
+      show(service.routesByName(_query.text, center), (routes) {
+        _setRoutes(routes);
+        final corners = [
+          for (final route in routes)
+            if (route.bounds case final box?) ...[
+              LatLng(box.north, box.west),
+              LatLng(box.south, box.east),
+            ],
+        ];
+        if (corners.isNotEmpty) _focus = GeoBounds.fromTrack(corners);
+        unawaited(_loadLines());
+      }),
     ]);
     if (!mounted || id != _request) return;
     setState(() {
@@ -249,16 +364,23 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
             Expanded(
               flex: 5,
               child: TrailMap(
+                key: _mapKey,
                 store: widget.store,
                 route: _preview,
                 selection: _preview == null ? _area : null,
+                focusBounds: _preview == null ? _focus : null,
+                foundRoutes: _preview == null
+                    ? foundRouteLines(_drawn.routes, _lines)
+                    : const [],
+                onTap: (point) => unawaited(_tapMap(point)),
                 initialCenter: _startBounds?.center,
                 initialZoom: _startZoom,
                 autoFit: true,
-                onVisibleBoundsChanged: (bounds) => _visibleBounds = bounds,
+                highlight: _highlight,
+                onVisibleBoundsChanged: _viewChanged,
               ),
             ),
-            if (_busy) const LinearProgressIndicator(),
+            if (_busy || _linesLoading) const LinearProgressIndicator(),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Row(
@@ -304,10 +426,7 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
   }
 
   Widget _buildResults() {
-    final routes = [
-      for (final route in _routes)
-        if (_showCycling || route.kind == OnlineRouteKind.foot) route,
-    ];
+    final routes = _shownRoutes;
     final hidden = _routes.length - routes.length;
     final message = _message.isNotEmpty
         ? _message
@@ -315,9 +434,25 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
         ? '$hidden cycling route${hidden == 1 ? '' : 's'} hidden. Turn on '
               'Cycling to see ${hidden == 1 ? 'it' : 'them'}.'
         : '';
+    final drawn = _drawn;
+    final hint = _linesLoading
+        ? 'Drawing the routes on the map\u2026'
+        : _linesProblem.isNotEmpty
+        ? _linesProblem
+        : drawn.hidden > 0
+        ? '${drawn.routes.length} of ${drawn.routes.length + drawn.hidden} '
+              'routes drawn. Zoom in for more.'
+        : drawn.routes.isNotEmpty
+        ? 'Tap a route on the map or in the list.'
+        : '';
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
+        if (hint.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(hint),
+          ),
         if (message.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -335,18 +470,9 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
             onTap: _busy ? null : () => unawaited(_openPlace(place)),
           ),
         for (final route in routes)
-          ListTile(
-            leading: Icon(
-              route.kind == OnlineRouteKind.cycling
-                  ? Icons.directions_bike
-                  : Icons.hiking,
-            ),
-            title: Text(route.name),
-            subtitle: Text(
-              route.detail.isEmpty ? route.kind.label : route.detail,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+          FoundRouteTile(
+            route: route,
+            lines: _lines,
             onTap: _busy ? null : () => unawaited(_openRoute(route)),
           ),
       ],
@@ -359,7 +485,12 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         Text(preview.name, style: Theme.of(context).textTheme.titleMedium),
-        Text(formatDistance(preview.distanceMeters)),
+        Text(
+          [
+            formatDistance(preview.distanceMeters),
+            for (final key in ['Type', 'Reach', 'Shape']) ?_route!.facts[key],
+          ].join(' \u2022 '),
+        ),
         if (_message.isNotEmpty) Text(_message),
         if (_sections.length > 1) ...[
           const SizedBox(height: 8),
@@ -397,6 +528,35 @@ class _OnlineRoutesScreenState extends State<OnlineRoutesScreen> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'About this route',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        for (final fact in _route!.facts.entries)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 110,
+                  child: Text(
+                    fact.key,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+                Expanded(child: SelectableText(fact.value)),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        ElevationProfileCard(
+          subject: preview,
+          load: () => widget.store.routeElevation(preview, saved: false),
+          highlight: _highlight,
         ),
       ],
     );

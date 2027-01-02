@@ -46,7 +46,63 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
-### 2027-01-01 online route search (v1.4.8 candidate)
+### 2027-01-02 online routes on the map (v1.4.9)
+
+**RTE-017/RTE-018:** online routes are drawn on the map, not only listed.
+
+- **Find routes online** draws the results in their trail-marking colors. A tap
+  opens the route, or lists the routes that share that trail. Each list
+  row shows a type icon, full length, type, reach, shape, marking, number, and
+  difficulty where mapped; the details add description and other mapped facts
+  above the height profile.
+- The main map has a **Show online routes on the map** button, off at every
+  start. `OnlineRouteLayer` loads the visible area plus a margin once the map
+  rests, and `selectRoutesForZoom` limits how many routes are drawn. Both
+  screens use the same limits, and lines are thinner when zoomed out.
+- Two requests serve one area: the route list, then the lines cut to that area
+  with full lengths. One answer holds at most 100 drawn routes; the main map
+  loads again after zooming in when an area had more.
+
+Validated with unit and widget tests and, on 2027-01-02, against the live
+servers for the area west of Jerusalem: zoom 11, 12, and 13.5 took 14, 4, and
+6 seconds and drew 15, 25, and 40 routes, with the Israel National Trail first.
+The main server was busy for most requests and the backup answered. Not run on
+a phone.
+
+Limitations: the main-map button shows walking routes only and is not offered
+on the map of an active run. Lengths are those of the mapped route, so a route
+mapped in both directions can read long. Lines are not kept after a restart.
+
+### 2027-01-01 height profiles (v1.4.9)
+
+**RTE-015:** route details, activity details, and the online route preview show
+a height profile with ascent, descent, lowest, and highest. Touching the chart
+marks that place on the map. On activity details it replaces the former
+**Elevation gain** figure, which summed raw GPS altitude.
+
+- `elevation_profile.dart` samples a path every 20 m (at most 2,000 samples),
+  smooths it, and counts climbs of at least 3 m (5 m for GPS altitude).
+- `elevation_profile_service.dart` uses heights from the route file when they
+  cover it. Otherwise it looks them up in the same Terrarium tiles used for
+  offline contours, at z13 or coarser so that one profile needs at most 48
+  tiles. Runs prefer terrain heights and fall back to recorded GPS altitude.
+- Looked-up heights are kept in `elevation_profiles/`, one file for each route
+  or run, without coordinates, and deleted with it. Saving a route or finishing
+  a run online fetches them in the background. No schema change.
+
+Validated with synthetic unit and widget tests, and on 2027-01-01 with live
+terrain tiles from a development machine: Masada's east slope rose from -281 m
+to 46 m, and the sampled Mount Tabor summit was 561 m (surveyed 575 m). Not run
+on a phone.
+
+Limitations: terrain heights have about 15-30 m horizontal detail, so sharp
+summits read slightly low and bridges or tunnels follow the ground. The Dead
+Sea shore read -394 m, above its current level. The live gain on the recording
+screen still comes from GPS and can differ from the finished profile. Routes
+saved before this version need one online opening before their profile works
+offline.
+
+### 2027-01-01 online route search (v1.4.8)
 
 **Find routes online** opens from the Map and Routes screens. It searches
 OpenStreetMap route relations for the visible area, or routes, places, and
@@ -70,8 +126,7 @@ routes, three downloaded as single continuous lines, and name searches returned
 results. The main server was busy for 3 of 5 route requests; the backup answered
 each. Not run on a phone.
 
-Limitations: only routes mapped in OpenStreetMap are found; they carry no
-elevation; a national trail split into child routes may appear only as its
+Limitations: only routes mapped in OpenStreetMap are found; a national trail split into child routes may appear only as its
 sections; both route servers are volunteer-run without guaranteed availability;
 and Nominatim's policy expects apps to be able to switch service on request,
 which here needs an app update.
@@ -81,7 +136,34 @@ published terms for other apps), Ride with GPS (account and API client
 required), Trailforks (API key by approval, no non-personal copying), and
 Outdooractive (business contract). `overpass-api.de` discourages app backends.
 
-### 2027-01-01 live run on the main map (v1.4.8 candidate)
+### 2027-01-01 quieter turn alerts (v1.4.9)
+
+- **NAV-008:** a bend where the path only curves no longer triggers a turn
+  alert or banner. `RouteChoiceMap` keeps a bend when a crossing lies on the
+  route's way within 25 m, when the mapped way carries on without the route
+  (turning onto an unmapped trail, or turning back), or when no routable way
+  lies within 15 m. Silence therefore needs map evidence.
+- **Live alerts > Announce every bend** restores the previous behavior. It is
+  off by default, including for settings saved by earlier versions.
+- Crossings are recognized where a path ends on another between its mapped
+  points, and overlapping copies from neighboring tiles count once.
+- Crossings passed within 15 degrees of straight are silent by default;
+  **Announce "continue straight"** restores those alerts and banners.
+
+Validation on 2027-01-01 (Flutter 3.44.6): unit, store-level synthetic-GPS, and
+widget tests. A one-off check used 1,674 live OpenStreetMap ways near Vienna,
+rounded to z14 tile precision, and 40 generated routes (95.5 km): planned bend
+alerts fell from 449 to 390. None of the 59 removed was within 12 m of a mapped
+crossing, and no kept bend lacked one within 26 m. The area is dense with
+crossings. 557 further alerts there were crossings with a turn under 30 degrees; the
+straight-on setting was added after that check and its share was not measured.
+Not run on a phone or against live vector tiles.
+
+Limitations: private ways do not count as another way; paths missing from the
+map cannot be known; and until map data loads, or offline without cached data,
+every bend is still announced.
+
+### 2027-01-01 live run on the main map (v1.4.8)
 
 - **NAV-012:** the recording map has a **Full map** action, and the Map
   destination now presents the ongoing run: active route, recorded track,
@@ -563,15 +645,16 @@ connected, and no APK was installed, app data reset, or release published.
 | Route map integration | Implemented; primary-map path emulator verified, dashed style/auto-fit analyzer/test only | All saved trails in/partly in the viewport render by default as dashed lines (map convention); tapping a route opens the primary Map tab, emphasizes it with the full controls, and fits the whole selected trail in view. Under `NAV-001`, realtime recording receives all saved routes for the layers toggle, while the selected navigation route is primary content and remains visible when saved overlays are hidden. |
 | Route-editor and long-route performance | Implemented; analyzer/unit/widget-tested, physical-device stress test pending | Point-local loading remains bounded to 3x3 z14 tiles and viewport loads to 24 tiles. Distant taps now load only their endpoint neighborhood and retain a reported direct connection when the loaded graph cannot connect them, without fetching an unbounded corridor. Prior geometry is unchanged; local planning considers up to six candidates. Graph construction remains lazy, endpoint splits are bounds-filtered, and shortest paths use a binary heap. Display simplification does not change saved geometry. |
 | Route progress/off-route alerts (`NAV-002`, `NAV-004`) | Partially implemented; analyzer/unit/widget-tested, live audio not device-verified | While recording a selected route, progress is a monotonic projection along the route. Prior progress and moving heading disambiguate overlapping out-and-back legs, with a bounded near-turnaround fallback when heading is absent. Configurable distance (0.5-5 km) or elapsed-time (5-60 minute) intervals trigger completed/remaining guidance only while on route. Sustained off-route state stores the nearest route point, distance, compass bearing, and runner-relative direction when GPS heading exists. Guidance repeats every configurable 10-60 seconds and compares distance with the previous cue: two slow warning cues mean approaching the route, while three fast cues mean moving away; the banner and voice state where the route lies. Junction uses one rising cue and progress uses two relaxed rising cues. The persisted output mode defaults to **Tone + voice** and also offers **Voice**, **Tones**, and **Haptics only**; all four cue types can be previewed with unsaved settings. Voice uses an installed offline English system voice and matching tone-pattern fallback. Completed cues explicitly release transient audio focus; iOS deactivates its shared session with `notifyOthersOnDeactivation`, and a generation guard prevents an older cue from releasing a newer alert's audio. Visual route-progress percentage remains unimplemented. Physical-device heading quality, audibility in wind, media/silent-mode behavior and recovery, Bluetooth/open-ear routing, background/locked-screen playback, and iOS remain unverified. |
-| Forward recovery and maneuver guidance (`NAV-007`-`NAV-010`) | Implemented; analyzer/unit/widget/synthetic-GPS-tested, live trail use unverified | Forward-constrained multi-target search chooses the shortest sampled connection in loaded mapped ways. Off-route progress is frozen; recovery advances with motion, shows an arrow and rejoin distance, and replans on a bounded cadence. Existing exact-angle/apex/consecutive/overshoot maneuver behavior remains. See routing hardening for search bounds and offline-data limits. |
+| Forward recovery and maneuver guidance (`NAV-007`-`NAV-010`) | Implemented; analyzer/unit/widget/synthetic-GPS-tested, live trail use unverified | Forward-constrained multi-target search chooses the shortest sampled connection in loaded mapped ways. Off-route progress is frozen; recovery advances with motion, shows an arrow and rejoin distance, and replans on a bounded cadence. Exact-angle/apex/consecutive/overshoot maneuver behavior remains; bends with no other mapped way and straight-on crossings are quiet by default (v1.4.9). See routing hardening for search bounds and offline-data limits. |
 | Active-run return guidance (`NAV-011`) | Released in v1.4.7; analyzer/unit/SQLite/widget-tested and not device-verified | **Navigate back** offers Home/start or a map-selected point on the active route. Routed plans slice the saved polyline in either direction; free runs reverse accepted breadcrumbs. Remaining path, destination, distance, arrival, cancel, recovered-sample fallback, and persistence non-mutation are covered. The selected override is transient across process death, real GPS/heading behavior is unverified, and no new routing coverage is invented. |
-| Live run on the main map (`NAV-012`) | Implemented, v1.4.8 candidate; analyzer/widget-tested, not device-verified | **Full map** and the Map destination show the ongoing run at full size with tracking controls and a compact metrics/guidance panel. Another selected route or an offline preview takes over until **Show run**. Recording continues through every view change in synthetic-GPS tests. |
+| Live run on the main map (`NAV-012`) | Released in v1.4.8; analyzer/widget-tested, not device-verified | **Full map** and the Map destination show the ongoing run at full size with tracking controls and a compact metrics/guidance panel. Another selected route or an offline preview takes over until **Show run**. Recording continues through every view change in synthetic-GPS tests. |
 | Recording map tracking (`NAV-005`, `MAP-008`) | Implemented; analyzer/unit/widget-tested, physical-device motion unverified | Recording exposes persisted Follow position and **North up** / **Running direction** controls. Course-up uses the same quality-filtered moving course as navigation (speed/heading accuracy, then movement-bearing fallback), updates center and rotation atomically, and falls back north until a course exists. A one-finger drag disables only Follow position; pinch/double-tap zoom and rotation retain following. Follow updates and fresh-GPS recenter preserve the current camera zoom, so manual zoom remains effective. |
 | GPS activity tracking (`ACT-004`, `ACT-007`) | Implemented and emulator verified; Battery Saver device run pending | Start, permission request, pause, resume, finish, discard, timer, and persisted samples. Android uses a foreground location notification with a partial wake lock. Sample jump filtering now scales its plausibility window with elapsed fix time, accepts realistic delayed movement, and starts a zero-distance segment after a five-minute outage instead of rejecting all later positions against a stale anchor. A location-stream error persists a paused activity and shows an explicit GPS error rather than continuing to display recording. |
-| Live metrics | Implemented | Elapsed time, distance, average pace, and smoothed-threshold elevation gain are shown. Moving time is not calculated separately. |
+| Live metrics (`ACT-003`, `ACT-011`) | Released in v1.4.9; analyzer/unit/widget-tested, not device-verified | The recording screen shows elapsed time, distance, average pace, and elevation gain, plus current pace and speed over the last 30 seconds, current lap time and pace, and a **Lap** button. **Run statistics** opens the full live statistics, including moving time. |
 | Background recording | Configured, not physical-device verified | Geolocator foreground notification/background settings and platform permissions exist. |
 | Activity recovery | Implemented | Samples and summaries are written incrementally; interrupted active activities reload as paused. |
 | Activity history/detail/delete | Implemented; list/detail emulator verified, detail-map controls analyzer/test only | Completed activity appears in history with summary; the detail track map now uses the full map controls and auto-fits the recorded track. |
+| Activity statistics (`HIS-004`) | Released in v1.4.9; analyzer/unit/widget-tested, not device-verified | Details list moving time, average/moving pace, average/maximum speed, a touchable pace/speed chart, laps (marked and every 1 km), and the fastest 400 m to marathon within the run. Calculated from stored fixes, so earlier runs get them too. |
 | Activity GPX export | Implemented and serialization-tested | Activity samples export as a GPX 1.1 track through the native save dialog; the native dialog was not emulator-tested. |
 | Offline area selection | Implemented; analyzer/unit/widget-tested | Two corners, zoom, tile/storage/time estimates, adjustable caps, and confirmation. **MBTiles / vector** and **Current map: _layer_** remain visible. The tappable current-map choice routes locked selections through eligibility checks and seven-tap confirmation; it does not bypass provider authorization. Esri/Topographic need the separate authorized DEV profile/flag. Confirmed sources display `DEV`, persist the unlock on that device, and retain provider/format identity for resume/render/delete. |
 | Offline map download | Implemented; raster pacing analyzer/unit-tested, not device-verified | Provider-specific worker limits, request spacing, batch breaks, shared persisted `Retry-After` cooldowns, bounded transient retry, interruptible waits, progress persistence, and resume. Development raster uses one worker; approved-provider defaults allow four. See the 2026-09-22 hardening details below. Earlier basic download behavior was emulator-verified. |
@@ -624,6 +707,7 @@ lib/
 |   |-- navigation_alert_feedback.dart  Haptic, CC0 tone, system-TTS, and fallback adapter
 |   |-- navigation_monitor.dart     Off-route, progress, and junction alert logic
 |   |-- route_geometry_cleaner.dart Mini out-and-back artifact cleanup
+|   |-- route_choice_map.dart       Whether a bend has another mapped way to take
 |   |-- route_maneuver_planner.dart Exact-angle and consecutive maneuver planning
 |   |-- terrain_contour_service.dart  Terrarium decode + contour/hillshade renderer
 |   |-- route_snapper.dart          Snaps a route onto nearby trails (hysteresis)
@@ -646,12 +730,13 @@ controllers according to the target architecture.
 
 ## 4. Persistence
 
-SQLite schema version 2 creates:
+SQLite schema version 3 creates:
 
 - `routes`
 - `route_points`
 - `activities`
 - `activity_samples`
+- `activity_laps`
 - `offline_areas`
 - `tiles`
 - `offline_area_tiles`
@@ -681,6 +766,12 @@ written before the upgrade default to `rasterTiles` when read. A migration test
 creates a version-1 database and verifies the upgrade preserves existing areas.
 `OfflineArea.sourceFormat` records whether an area was produced by the per-tile
 raster downloader or by on-device vector-to-raster conversion.
+
+Schema version 3 adds a nullable `elapsed_ms` (recording time excluding pauses)
+to `activity_samples` and the `activity_laps` table. The same migration test
+verifies that an existing run is kept. For runs without `elapsed_ms`, only the
+total paused time is known; statistics take it out of the longest gaps between
+fixes and the details screen labels those lap times as estimates.
 
 Route updates preserve parent-row identity and activity links. Concurrent first
 access shares a pending database open; failed opens remain retryable. Existing
@@ -751,7 +842,8 @@ Implemented:
 - Accuracy rejection above 60 meters and implausible jump rejection above 200
   meters.
 - Incremental activity sample and summary transactions.
-- Elapsed time, geodesic distance, pace, and threshold-filtered elevation gain.
+- Elapsed and moving time, geodesic distance, average and current pace, speed,
+  marked and per-kilometre laps, and threshold-filtered elevation gain.
 - Active activity recovery as paused after process restart.
 - Route, recorded track, and current position map layers.
 - Sustained off-route and upcoming-junction detection with a visual banner,
@@ -778,8 +870,9 @@ Limitations:
 - A real physical-device screen-lock/background test has not been performed.
 - Emulator movement produced one persisted sample but did not emit enough
   sequential fixes to verify distance changes live.
-- Moving time is not distinct from elapsed time.
-- Current pace uses the full activity average, not a rolling window.
+- Statistics were checked with synthetic runs only, not with a real GPS track.
+  GPS noise while standing can count as slow movement.
+- GPX export does not contain laps.
 - Visual route-progress percentage is absent.
 - Recording Follow position, north-up/course-up rotation, forward recovery,
   exact-angle prompts, and overshoot behavior are not physical-device verified.
@@ -983,6 +1076,8 @@ Earlier dated entries below remain historical evidence:
 
 | Command | Result |
 | --- | --- |
+| Height profiles (2027-01-01) | All 429 tests passed, 125-file formatting was unchanged, and `flutter analyze --no-pub` reported no issues. Live terrain tiles were checked from a development machine; no build or device validation. |
+| Activity statistics (2027-01-01) | All 407 tests passed, 119-file formatting was unchanged, and `flutter analyze --no-pub` reported no issues. Synthetic runs only; no build, device, or live GPS validation. |
 | Live run on the main map (2027-01-01) | All 379 tests passed and `flutter analyze --no-pub` reported no issues. Local only; no build, device, or live GPS validation. |
 | Public `v1.4.7+17` return-guidance release (2026-09-28) | All 375 tests, 107-file formatting, and full analysis passed. Tagged commit `f77c3db` passed CI `36427633897` and CodeQL `36427632478`. Release run `36427901900` passed signed Android identity/build, unsigned iOS packaging, checksums, provenance, and publication. Public APK (62,954,444 bytes) and IPA (16,072,739 bytes) independently match the manifest and GitHub digests. Android SDK inspection verifies the permanent certificate and `1.4.7+17`; both attestations verify the exact tag/workflow; stable latest URLs match. No mobile installation, outdoor GPS, or iOS runtime test occurred. |
 | Public `v1.4.6+16` non-road trail release (2026-09-24) | All 365 candidate tests, 105-file formatting, and full analysis passed. Tagged commit `7816c76` passed CI `36030535334` and CodeQL `36030534648`. [Release run 36030762592](https://github.com/nachem/runTiyul/actions/runs/36030762592) passed signed Android identity/build, unsigned iOS packaging, checksums, provenance, and publication. Public APK (62,905,152 bytes) and IPA (16,060,156 bytes) downloads independently match the manifest and GitHub digests. Android SDK inspection verifies the permanent certificate and `1.4.6+16`; both attestations verify the exact tagged workflow/source commit on GitHub-hosted runners; stable latest URLs return HTTP 200 with matching sizes. Hashes are in the [release notes](releases/v1.4.6.md). Mobile installation and field validation remain pending. |
