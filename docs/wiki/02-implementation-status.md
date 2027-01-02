@@ -136,6 +136,33 @@ published terms for other apps), Ride with GPS (account and API client
 required), Trailforks (API key by approval, no non-personal copying), and
 Outdooractive (business contract). `overpass-api.de` discourages app backends.
 
+### 2027-01-01 quieter turn alerts (unreleased)
+
+- **NAV-008:** a bend where the path only curves no longer triggers a turn
+  alert or banner. `RouteChoiceMap` keeps a bend when a crossing lies on the
+  route's way within 25 m, when the mapped way carries on without the route
+  (turning onto an unmapped trail, or turning back), or when no routable way
+  lies within 15 m. Silence therefore needs map evidence.
+- **Live alerts > Announce every bend** restores the previous behavior. It is
+  off by default, including for settings saved by earlier versions.
+- Crossings are recognized where a path ends on another between its mapped
+  points, and overlapping copies from neighboring tiles count once.
+- Crossings passed within 15 degrees of straight are silent by default;
+  **Announce "continue straight"** restores those alerts and banners.
+
+Validation on 2027-01-01 (Flutter 3.44.6): unit, store-level synthetic-GPS, and
+widget tests. A one-off check used 1,674 live OpenStreetMap ways near Vienna,
+rounded to z14 tile precision, and 40 generated routes (95.5 km): planned bend
+alerts fell from 449 to 390. None of the 59 removed was within 12 m of a mapped
+crossing, and no kept bend lacked one within 26 m. The area is dense with
+crossings. 557 further alerts there were crossings with a turn under 30 degrees; the
+straight-on setting was added after that check and its share was not measured.
+Not run on a phone or against live vector tiles.
+
+Limitations: private ways do not count as another way; paths missing from the
+map cannot be known; and until map data loads, or offline without cached data,
+every bend is still announced.
+
 ### 2027-01-01 live run on the main map (v1.4.8 candidate)
 
 - **NAV-012:** the recording map has a **Full map** action, and the Map
@@ -618,7 +645,7 @@ connected, and no APK was installed, app data reset, or release published.
 | Route map integration | Implemented; primary-map path emulator verified, dashed style/auto-fit analyzer/test only | All saved trails in/partly in the viewport render by default as dashed lines (map convention); tapping a route opens the primary Map tab, emphasizes it with the full controls, and fits the whole selected trail in view. Under `NAV-001`, realtime recording receives all saved routes for the layers toggle, while the selected navigation route is primary content and remains visible when saved overlays are hidden. |
 | Route-editor and long-route performance | Implemented; analyzer/unit/widget-tested, physical-device stress test pending | Point-local loading remains bounded to 3x3 z14 tiles and viewport loads to 24 tiles. Distant taps now load only their endpoint neighborhood and retain a reported direct connection when the loaded graph cannot connect them, without fetching an unbounded corridor. Prior geometry is unchanged; local planning considers up to six candidates. Graph construction remains lazy, endpoint splits are bounds-filtered, and shortest paths use a binary heap. Display simplification does not change saved geometry. |
 | Route progress/off-route alerts (`NAV-002`, `NAV-004`) | Partially implemented; analyzer/unit/widget-tested, live audio not device-verified | While recording a selected route, progress is a monotonic projection along the route. Prior progress and moving heading disambiguate overlapping out-and-back legs, with a bounded near-turnaround fallback when heading is absent. Configurable distance (0.5-5 km) or elapsed-time (5-60 minute) intervals trigger completed/remaining guidance only while on route. Sustained off-route state stores the nearest route point, distance, compass bearing, and runner-relative direction when GPS heading exists. Guidance repeats every configurable 10-60 seconds and compares distance with the previous cue: two slow warning cues mean approaching the route, while three fast cues mean moving away; the banner and voice state where the route lies. Junction uses one rising cue and progress uses two relaxed rising cues. The persisted output mode defaults to **Tone + voice** and also offers **Voice**, **Tones**, and **Haptics only**; all four cue types can be previewed with unsaved settings. Voice uses an installed offline English system voice and matching tone-pattern fallback. Completed cues explicitly release transient audio focus; iOS deactivates its shared session with `notifyOthersOnDeactivation`, and a generation guard prevents an older cue from releasing a newer alert's audio. Visual route-progress percentage remains unimplemented. Physical-device heading quality, audibility in wind, media/silent-mode behavior and recovery, Bluetooth/open-ear routing, background/locked-screen playback, and iOS remain unverified. |
-| Forward recovery and maneuver guidance (`NAV-007`-`NAV-010`) | Implemented; analyzer/unit/widget/synthetic-GPS-tested, live trail use unverified | Forward-constrained multi-target search chooses the shortest sampled connection in loaded mapped ways. Off-route progress is frozen; recovery advances with motion, shows an arrow and rejoin distance, and replans on a bounded cadence. Existing exact-angle/apex/consecutive/overshoot maneuver behavior remains. See routing hardening for search bounds and offline-data limits. |
+| Forward recovery and maneuver guidance (`NAV-007`-`NAV-010`) | Implemented; analyzer/unit/widget/synthetic-GPS-tested, live trail use unverified | Forward-constrained multi-target search chooses the shortest sampled connection in loaded mapped ways. Off-route progress is frozen; recovery advances with motion, shows an arrow and rejoin distance, and replans on a bounded cadence. Exact-angle/apex/consecutive/overshoot maneuver behavior remains; bends with no other mapped way and straight-on crossings are quiet by default (unreleased). See routing hardening for search bounds and offline-data limits. |
 | Active-run return guidance (`NAV-011`) | Released in v1.4.7; analyzer/unit/SQLite/widget-tested and not device-verified | **Navigate back** offers Home/start or a map-selected point on the active route. Routed plans slice the saved polyline in either direction; free runs reverse accepted breadcrumbs. Remaining path, destination, distance, arrival, cancel, recovered-sample fallback, and persistence non-mutation are covered. The selected override is transient across process death, real GPS/heading behavior is unverified, and no new routing coverage is invented. |
 | Live run on the main map (`NAV-012`) | Implemented, v1.4.8 candidate; analyzer/widget-tested, not device-verified | **Full map** and the Map destination show the ongoing run at full size with tracking controls and a compact metrics/guidance panel. Another selected route or an offline preview takes over until **Show run**. Recording continues through every view change in synthetic-GPS tests. |
 | Recording map tracking (`NAV-005`, `MAP-008`) | Implemented; analyzer/unit/widget-tested, physical-device motion unverified | Recording exposes persisted Follow position and **North up** / **Running direction** controls. Course-up uses the same quality-filtered moving course as navigation (speed/heading accuracy, then movement-bearing fallback), updates center and rotation atomically, and falls back north until a course exists. A one-finger drag disables only Follow position; pinch/double-tap zoom and rotation retain following. Follow updates and fresh-GPS recenter preserve the current camera zoom, so manual zoom remains effective. |
@@ -680,6 +707,7 @@ lib/
 |   |-- navigation_alert_feedback.dart  Haptic, CC0 tone, system-TTS, and fallback adapter
 |   |-- navigation_monitor.dart     Off-route, progress, and junction alert logic
 |   |-- route_geometry_cleaner.dart Mini out-and-back artifact cleanup
+|   |-- route_choice_map.dart       Whether a bend has another mapped way to take
 |   |-- route_maneuver_planner.dart Exact-angle and consecutive maneuver planning
 |   |-- terrain_contour_service.dart  Terrarium decode + contour/hillshade renderer
 |   |-- route_snapper.dart          Snaps a route onto nearby trails (hysteresis)

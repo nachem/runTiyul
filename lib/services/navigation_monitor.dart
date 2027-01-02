@@ -2,6 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../core/geo/distance.dart';
 import '../core/geo/polyline_snap.dart';
+import 'route_choice_map.dart';
 import 'route_maneuver_planner.dart';
 
 /// User-configurable rules for live navigation alerts: when and whether to fire.
@@ -13,6 +14,8 @@ class NavAlertConfig {
     this.offRouteReminderSeconds = 20,
     this.junctionEnabled = true,
     this.junctionMeters = 25,
+    this.bendsEnabled = false,
+    this.straightEnabled = false,
     this.progressEnabled = true,
     this.progressIntervalMode = ProgressIntervalMode.distance,
     this.progressDistanceMeters = 1000,
@@ -39,6 +42,12 @@ class NavAlertConfig {
   /// Proximity to a junction that triggers an alert, in meters.
   final double junctionMeters;
 
+  /// Whether bends are announced even where the map shows no other way to take.
+  final bool bendsEnabled;
+
+  /// Whether crossings are announced when the route goes straight on.
+  final bool straightEnabled;
+
   /// Whether calm on-route completion/remaining updates are announced.
   final bool progressEnabled;
   final ProgressIntervalMode progressIntervalMode;
@@ -55,6 +64,8 @@ class NavAlertConfig {
     int? offRouteReminderSeconds,
     bool? junctionEnabled,
     double? junctionMeters,
+    bool? bendsEnabled,
+    bool? straightEnabled,
     bool? progressEnabled,
     ProgressIntervalMode? progressIntervalMode,
     double? progressDistanceMeters,
@@ -69,6 +80,8 @@ class NavAlertConfig {
           offRouteReminderSeconds ?? this.offRouteReminderSeconds,
       junctionEnabled: junctionEnabled ?? this.junctionEnabled,
       junctionMeters: junctionMeters ?? this.junctionMeters,
+      bendsEnabled: bendsEnabled ?? this.bendsEnabled,
+      straightEnabled: straightEnabled ?? this.straightEnabled,
       progressEnabled: progressEnabled ?? this.progressEnabled,
       progressIntervalMode: progressIntervalMode ?? this.progressIntervalMode,
       progressDistanceMeters:
@@ -86,6 +99,8 @@ class NavAlertConfig {
     'offRouteReminderSeconds': offRouteReminderSeconds,
     'junctionEnabled': junctionEnabled,
     'junctionMeters': junctionMeters,
+    'bendsEnabled': bendsEnabled,
+    'straightEnabled': straightEnabled,
     'progressEnabled': progressEnabled,
     'progressIntervalMode': progressIntervalMode.name,
     'progressDistanceMeters': progressDistanceMeters,
@@ -112,6 +127,9 @@ class NavAlertConfig {
       junctionMeters:
           (json['junctionMeters'] as num?)?.toDouble() ??
           fallback.junctionMeters,
+      bendsEnabled: json['bendsEnabled'] as bool? ?? fallback.bendsEnabled,
+      straightEnabled:
+          json['straightEnabled'] as bool? ?? fallback.straightEnabled,
       progressEnabled:
           json['progressEnabled'] as bool? ?? fallback.progressEnabled,
       progressIntervalMode: ProgressIntervalMode.values.firstWhere(
@@ -284,6 +302,8 @@ class NavigationMonitor {
   Duration? _nextProgressElapsed;
   List<LatLng>? _maneuverRoute;
   List<LatLng>? _maneuverJunctions;
+  RouteChoiceMap? _maneuverChoices;
+  bool? _maneuverStraight;
   List<RouteManeuver> _maneuvers = const [];
   int _maneuverIndex = 0;
   bool _advanceAnnounced = false;
@@ -299,6 +319,7 @@ class NavigationMonitor {
     _nextProgressElapsed = null;
     _maneuverRoute = null;
     _maneuverJunctions = null;
+    _maneuverChoices = null;
     _maneuvers = const [];
     _maneuverIndex = 0;
     _advanceAnnounced = false;
@@ -309,6 +330,7 @@ class NavigationMonitor {
     LatLng position, {
     List<LatLng> route = const [],
     List<LatLng> junctions = const [],
+    RouteChoiceMap? choices,
     double? headingDegrees,
     DateTime? timestamp,
     Duration elapsed = Duration.zero,
@@ -419,7 +441,7 @@ class NavigationMonitor {
         route.length >= 2 &&
         userAlong != null &&
         !_offRouteActive) {
-      _ensureManeuvers(route, junctions);
+      _ensureManeuvers(route, junctions, config.bendsEnabled ? null : choices);
       _skipCompletedManeuvers(userAlong);
       if (_maneuverIndex < _maneuvers.length) {
         final maneuver = _maneuvers[_maneuverIndex];
@@ -509,14 +531,27 @@ class NavigationMonitor {
         : RouteRelativeDirection.left;
   }
 
-  void _ensureManeuvers(List<LatLng> route, List<LatLng> junctions) {
+  void _ensureManeuvers(
+    List<LatLng> route,
+    List<LatLng> junctions,
+    RouteChoiceMap? choices,
+  ) {
     if (identical(route, _maneuverRoute) &&
+        identical(choices, _maneuverChoices) &&
+        config.straightEnabled == _maneuverStraight &&
         identical(junctions, _maneuverJunctions)) {
       return;
     }
     _maneuverRoute = route;
     _maneuverJunctions = junctions;
-    _maneuvers = maneuverPlanner.plan(route, junctions: junctions);
+    _maneuverChoices = choices;
+    _maneuverStraight = config.straightEnabled;
+    _maneuvers = maneuverPlanner.plan(
+      route,
+      junctions: junctions,
+      choices: choices,
+      includeStraight: config.straightEnabled,
+    );
     _maneuverIndex = _maneuvers.indexWhere(
       (maneuver) =>
           maneuver.alongRouteMeters >=

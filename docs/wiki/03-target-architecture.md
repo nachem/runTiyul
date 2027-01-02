@@ -272,7 +272,9 @@ runner-relative direction when a usable heading exists, distance trend since
 the previous reminder, monotonic completed/remaining route distance, exact
 maneuver geometry, and an optional strict forward-recovery path.
 `RouteManeuverPlanner` computes signed turn angles from geometry and mapped
-junctions. `NavigationMonitor` owns configurable reminder/progress milestones,
+junctions, and drops bends where `RouteChoiceMap` shows no other mapped way to
+take. Unmapped bends are kept, because silence could hide a real turn.
+`NavigationMonitor` owns configurable reminder/progress milestones,
 advance/apex maneuver phases, consecutive-turn grouping, and overshoot grace so
 GPS jitter, widget rebuilds, and audio completion cannot re-arm them
 accidentally. Off-route and maneuver events take priority over progress on the
