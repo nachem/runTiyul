@@ -260,8 +260,10 @@ semantic haptic (heavy off-route, medium junction, light progress);
 the selected mode then adds a bundled tone, concise system-TTS guidance, both in
 sequence, or neither. Tone + voice plays the earcon before speech so the two do
 not mask each other. Voice-only mode falls back to the corresponding offline
-tone when no installed English voice can speak. Playback, speech, and haptic
-failures are best-effort and must never pause or fail activity recording.
+tone when no installed English voice can speak. On Android, `NavigationSpeech.kt` owns the
+speech engine because a dead engine must be replaced, not reused. Platform calls
+have time limits so one stuck call cannot silence later alerts. Playback, speech,
+and haptic failures are best-effort and must never pause or fail activity recording.
 After the final cue or completed utterance, the adapter must explicitly abandon
 transient audio focus. On iOS it must deactivate the shared session with
 `notifyOthersOnDeactivation`; alert generations prevent a superseded prompt
@@ -693,9 +695,8 @@ A failed deletion remains visible and retryable.
 - Foreground service and persistent notification for active background
   recording.
 - TTS-service package discovery and navigation audio attributes/focus for short
-  guidance prompts; bundled tones remain the offline fallback. Low-latency
-  SoundPool tones require an explicit stop after their known final-cue duration
-  because that backend has no playback-completion callback.
+  guidance prompts; bundled tones remain the offline fallback. Tones
+  are explicitly stopped after their known final-cue duration to release focus.
 - Android 13+ notification permission where applicable.
 - Scoped storage compatible GPX import/export.
 - The download keep-alive service is non-sticky: after process death there is

@@ -30,6 +30,7 @@ Do not create a tag first and write notes afterward.
 
 | Version | Date | Status | Summary |
 | --- | --- | --- | --- |
+| [v1.4.11](releases/v1.4.11.md) | 2027-01-02 | Release candidate | Voice instructions recover during a run, confusing forks are announced, and the run map follows the runner with a direction arrow. |
 | [v1.4.10](releases/v1.4.10.md) | 2027-01-02 | [Published](https://github.com/nachem/runTiyul/releases/tag/v1.4.10) | Plan route: search places and online routes inside the route editor, add them whole or in part, and edit on a full map. |
 | [v1.4.9](releases/v1.4.9.md) | 2027-01-02 | [Published](https://github.com/nachem/runTiyul/releases/tag/v1.4.9) | Online routes on the map with details, height profiles, run statistics and laps, and quieter turn alerts. |
 | [v1.4.8](releases/v1.4.8.md) | 2027-01-01 | [Published](https://github.com/nachem/runTiyul/releases/tag/v1.4.8) | Full-size main map view of the active run with route, track, guidance, and position tracking while recording continues, and online search for OpenStreetMap routes, places, and nature areas. |

@@ -7,6 +7,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var navigationSpeech: NavigationSpeech? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
@@ -30,5 +32,27 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        val speech = NavigationSpeech(applicationContext)
+        navigationSpeech = speech
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "trail_runner/navigation_speech",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "speak" -> speech.speak(call.arguments as String) { result.success(it) }
+                "stop" -> {
+                    speech.stop()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        navigationSpeech?.dispose()
+        navigationSpeech = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 }

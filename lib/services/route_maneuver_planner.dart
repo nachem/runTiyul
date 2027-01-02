@@ -65,11 +65,13 @@ class RouteManeuverPlanner {
   /// Plans the maneuvers along [route].
   ///
   /// With [choices], bends where the map shows no other way to take are left
-  /// out. [includeStraight] keeps [junctions] where the route goes straight on.
+  /// out unless [includeBends]. [includeStraight] keeps [junctions] where the route goes straight on;
+  /// without it only forks that [choices] shows to be easy to confuse are kept.
   List<RouteManeuver> plan(
     List<LatLng> route, {
     List<LatLng> junctions = const [],
     RouteChoiceMap? choices,
+    bool includeBends = false,
     bool includeStraight = true,
   }) {
     if (route.length < 2) return const [];
@@ -138,8 +140,15 @@ class RouteManeuverPlanner {
     return merged
         .where(
           (maneuver) =>
-              (includeStraight || maneuver.kind != ManeuverKind.straight) &&
-              (choices == null ||
+              (includeStraight ||
+                  maneuver.kind != ManeuverKind.straight ||
+                  (choices?.hasSimilarExit(
+                        maneuver.point,
+                        _bearingAfter(route, maneuver.alongRouteMeters),
+                      ) ??
+                      false)) &&
+              (includeBends ||
+                  choices == null ||
                   maneuver.turnDegrees.abs() < minimumGeometryTurnDegrees ||
                   !choices.isOnlyWayOnward(route, maneuver.point)),
         )
@@ -181,6 +190,12 @@ class RouteManeuverPlanner {
     }
     return route.last;
   }
+
+  double _bearingAfter(List<LatLng> route, double alongMeters) =>
+      distance.bearingDegrees(
+        pointAlong(route, alongMeters),
+        pointAlong(route, alongMeters + turnLookaroundMeters),
+      );
 
   double turnAt(List<LatLng> route, double alongMeters) {
     final before = pointAlong(route, alongMeters - turnLookaroundMeters);

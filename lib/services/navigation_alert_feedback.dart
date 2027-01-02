@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -27,6 +28,9 @@ class NavigationFeedbackResult {
 
 /// Delivers the optional audio and haptic feedback required by NAV-004.
 class NavigationAlertFeedback {
+  static const _androidSpeechChannel = MethodChannel(
+    'trail_runner/navigation_speech',
+  );
   static const _navigationAudioChannel = MethodChannel(
     'trail_runner/navigation_audio',
   );
@@ -57,11 +61,10 @@ class NavigationAlertFeedback {
   });
 
   factory NavigationAlertFeedback.device() {
-    final player = AudioPlayer();
-    final textToSpeech = FlutterTts();
-    final audioContext = AudioContextConfig(
-      focus: AudioContextConfigFocus.duckOthers,
-    ).build();
+    final tones = _TonePlayer();
+    // Android speech has its own adapter because flutter_tts cannot recover
+    // once the system speech engine has died.
+    final textToSpeech = Platform.isAndroid ? null : FlutterTts();
     Future<String?>? speechSetup;
     return NavigationAlertFeedback(
       haptic: (alert) => switch (alert) {
@@ -78,15 +81,17 @@ class NavigationAlertFeedback {
           NavAlert.none => null,
         };
         if (asset == null) return false;
-        await player.stop();
-        await player.play(
-          AssetSource(asset),
-          mode: PlayerMode.lowLatency,
-          ctx: audioContext,
-        );
+        await tones.play(asset);
         return true;
       },
       speak: (message) async {
+        if (textToSpeech == null) {
+          return await _androidSpeechChannel.invokeMethod<bool>(
+                'speak',
+                message,
+              ) ??
+              false;
+        }
         try {
           final locale = await (speechSetup ??= _configureSpeech(textToSpeech));
           if (locale == null) {
@@ -94,22 +99,25 @@ class NavigationAlertFeedback {
             return false;
           }
           await textToSpeech.stop();
-          return await textToSpeech.speak(message, focus: Platform.isAndroid) ==
-              1;
+          return await textToSpeech.speak(message) == 1;
         } on Object {
           speechSetup = null;
           rethrow;
         }
       },
       stop: () async {
-        await Future.wait([player.stop(), textToSpeech.stop()]);
+        await Future.wait([
+          tones.stop(),
+          textToSpeech?.stop() ??
+              _androidSpeechChannel.invokeMethod<void>('stop'),
+        ]);
         if (Platform.isIOS) {
           await _navigationAudioChannel.invokeMethod<void>('release');
         }
       },
       dispose: () async {
-        await textToSpeech.stop();
-        await player.dispose();
+        await textToSpeech?.stop();
+        await tones.dispose();
       },
     );
   }
@@ -127,6 +135,12 @@ class NavigationAlertFeedback {
   final Future<void> Function() _dispose;
   final AlertWait _wait;
   int _generation = 0;
+
+  /// Limits for platform calls. A platform plugin that never answers must not
+  /// silence this alert or the ones after it.
+  static const _actionTimeout = Duration(seconds: 2);
+  static const _toneTimeout = Duration(seconds: 5);
+  static const _speechTimeout = Duration(seconds: 45);
 
   static const _offRouteToneAsset = 'audio/navigation/off_route_warning.ogg';
   static const _junctionToneAsset = 'audio/navigation/junction_ahead.ogg';
@@ -155,7 +169,7 @@ class NavigationAlertFeedback {
       if (generation == _generation) {
         final message = guidanceFor(status);
         voiceSpoken = message != null
-            ? await _bestEffortBool(() => _speak(message))
+            ? await _bestEffortBool(() => _speak(message), _speechTimeout)
             : false;
       }
     }
@@ -220,6 +234,7 @@ class NavigationAlertFeedback {
     for (var index = 0; index < count && generation == _generation; index++) {
       final cuePlayed = await _bestEffortBool(
         () => _playTone(status.triggered),
+        _toneTimeout,
       );
       played = cuePlayed || played;
       if (cuePlayed && generation == _generation) {
@@ -341,16 +356,7 @@ class NavigationAlertFeedback {
     await textToSpeech.setSpeechRate(0.48);
     await textToSpeech.setVolume(1);
     await textToSpeech.setPitch(1);
-    if (Platform.isAndroid) {
-      await textToSpeech.setAudioAttributesForNavigation();
-      final voice = selectOfflineEnglishVoice(await textToSpeech.getVoices);
-      if (voice == null) return null;
-      final locale = voice['locale']!;
-      if (await textToSpeech.isLanguageInstalled(locale) != true) return null;
-      if (await textToSpeech.setLanguage(locale) != 1) return null;
-      if (await textToSpeech.setVoice(voice) != 1) return null;
-      return locale;
-    } else if (Platform.isIOS) {
+    if (Platform.isIOS) {
       await textToSpeech.setSharedInstance(true);
       await textToSpeech.setIosAudioCategory(
         IosTextToSpeechAudioCategory.playback,
@@ -394,77 +400,70 @@ class NavigationAlertFeedback {
     return null;
   }
 
-  static Map<String, String>? selectOfflineEnglishVoice(Object? rawVoices) {
-    if (rawVoices is! Iterable) return null;
-    final candidates = <Map<String, String>>[];
-    for (final rawVoice in rawVoices) {
-      if (rawVoice is! Map) continue;
-      final name = rawVoice['name']?.toString() ?? '';
-      final locale = rawVoice['locale']?.toString() ?? '';
-      final networkRequired = rawVoice['network_required']
-          ?.toString()
-          .toLowerCase();
-      final features = rawVoice['features']?.toString().toLowerCase() ?? '';
-      if (name.isEmpty ||
-          !locale.toLowerCase().startsWith('en') ||
-          (networkRequired != '0' && networkRequired != 'false') ||
-          features.contains('notinstalled') ||
-          features.contains('not_installed')) {
-        continue;
-      }
-      candidates.add({
-        'name': name,
-        'locale': locale,
-        'quality': rawVoice['quality']?.toString() ?? 'unknown',
-      });
-    }
-    candidates.sort((left, right) {
-      final localeComparison = _localeRank(
-        left['locale']!,
-      ).compareTo(_localeRank(right['locale']!));
-      if (localeComparison != 0) return localeComparison;
-      return _qualityRank(
-        left['quality']!,
-      ).compareTo(_qualityRank(right['quality']!));
-    });
-    if (candidates.isEmpty) return null;
-    return {
-      'name': candidates.first['name']!,
-      'locale': candidates.first['locale']!,
-    };
-  }
-
-  static int _localeRank(String locale) => switch (locale.toLowerCase()) {
-    'en-us' => 0,
-    'en-gb' => 1,
-    'en-au' => 2,
-    _ => 3,
-  };
-
-  static int _qualityRank(String quality) => switch (quality.toLowerCase()) {
-    'very high' => 0,
-    'high' => 1,
-    'normal' => 2,
-    'low' => 3,
-    'very low' => 4,
-    _ => 5,
-  };
-
   static Future<void> _bestEffortAction(Future<void> Function() action) async {
     try {
-      await action();
+      await action().timeout(_actionTimeout);
     } on Object {
       // Navigation feedback must never interrupt activity recording.
     }
   }
 
-  static Future<bool> _bestEffortBool(Future<bool> Function() action) async {
+  static Future<bool> _bestEffortBool(
+    Future<bool> Function() action,
+    Duration timeout,
+  ) async {
     try {
-      return await action();
+      return await action().timeout(timeout);
     } on Object {
       return false;
     }
   }
 
   static Future<void> _noOp() async {}
+}
+
+/// Plays one bundled cue at a time and replaces a player that stops answering.
+class _TonePlayer {
+  static const _startTimeout = Duration(seconds: 2);
+  static final _audioContext = AudioContextConfig(
+    focus: AudioContextConfigFocus.duckOthers,
+  ).build();
+
+  AudioPlayer _player = AudioPlayer();
+  int _request = 0;
+
+  Future<void> play(String asset) async {
+    final request = ++_request;
+    try {
+      await _start(asset);
+    } on Object {
+      // Stopping a cue while it loads also ends here; only the latest request
+      // may replace the player.
+      if (request != _request) rethrow;
+      final broken = _player;
+      _player = AudioPlayer();
+      unawaited(broken.dispose().then<void>((_) {}, onError: (_) {}));
+      await _start(asset);
+    }
+  }
+
+  // The low-latency Android player can leave a cue permanently unloaded when
+  // it is stopped while loading, so use the regular player.
+  Future<void> _start(String asset) async {
+    final player = _player;
+    await player.stop().timeout(_startTimeout);
+    await player
+        .play(AssetSource(asset), ctx: _audioContext)
+        .timeout(_startTimeout);
+  }
+
+  Future<void> stop() {
+    _request++;
+    return _player.stop();
+  }
+
+  Future<void> dispose() {
+    _request++;
+    return _player.dispose();
+  }
 }

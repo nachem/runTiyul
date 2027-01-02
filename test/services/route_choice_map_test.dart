@@ -76,7 +76,7 @@ void main() {
       expect(_plan(switchback, [_way(switchback)]), isEmpty);
     });
 
-    test('a bend under a bridge or beside a separate or private way', () {
+    test('a bend under a bridge or beside a separate way', () {
       expect(
         _plan(_bend, [
           _way(_bend),
@@ -86,7 +86,6 @@ void main() {
             structure: 'bridge',
           ),
           _way(const [(0, -12), (112, -12), (112, 100)]),
-          _way(const [(100, 0), (150, 0)], routable: false),
         ]),
         isEmpty,
       );
@@ -100,6 +99,16 @@ void main() {
         _way(const [(100, 0), (200, 0)]),
       ]).single;
       expect(maneuver.kind, ManeuverKind.turnLeft);
+    });
+
+    test('a turn where only a private way carries on', () {
+      expect(
+        _plan(_bend, [
+          _way(_bend),
+          _way(const [(100, 0), (150, 0)], routable: false),
+        ]),
+        hasLength(1),
+      );
     });
 
     test('a side path that meets a way between its mapped points', () {
@@ -184,6 +193,25 @@ void main() {
       ).single.kind,
       ManeuverKind.straight,
     );
+  });
+
+  test('a fork with two similar ways is kept when straight-on is silent', () {
+    List<RouteManeuver> plan(List<(double, double)> branch) {
+      final network = TrailNetwork([
+        _way(const [(0, 0), (100, 0), (200, 10)]),
+        _way(branch),
+      ]);
+      return const RouteManeuverPlanner().plan(
+        _line(const [(0, 0), (100, 0), (200, 10)]),
+        junctions: network.junctions(),
+        choices: RouteChoiceMap(network),
+        includeStraight: false,
+      );
+    }
+
+    expect(plan(const [(100, 0), (200, -40)]), hasLength(1));
+    expect(plan(const [(100, 0), (110, 100)]), isEmpty);
+    expect(plan(const [(100, 0), (0, -20)]), isEmpty);
   });
 
   test('NAV-008 the monitor stays quiet on bends unless asked', () {

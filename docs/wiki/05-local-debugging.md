@@ -224,6 +224,12 @@ Physical-device verification must cover:
 10. Screen locked and app backgrounded on Android and iOS.
 11. Missing or disabled English TTS, confirming the matching tone-pattern
   fallback.
+12. Recovery: during a run, force-stop the system speech engine (for example
+  `adb shell am force-stop com.google.android.tts`), then confirm the next alert
+  is spoken. `adb logcat -s NavigationSpeech` shows the replacement.
+
+Android speech unit tests run with `./gradlew :app:testDebugUnitTest` in
+`android/`.
 
 Automated tests validate event routing and phrases but cannot prove audibility,
 voice installation, output routing, or background playback.
