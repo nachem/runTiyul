@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -13,6 +14,7 @@ import 'package:trail_runner/core/geo/geo_bounds.dart';
 import 'package:trail_runner/data/app_database.dart';
 import 'package:trail_runner/data/app_repository.dart';
 import 'package:trail_runner/features/map/trail_map.dart';
+import 'package:trail_runner/models/map_tracking.dart';
 import 'package:trail_runner/models/offline_area.dart';
 import 'package:trail_runner/models/run_activity.dart';
 import 'package:trail_runner/models/trail_route.dart';
@@ -30,7 +32,7 @@ const _provider = MapProviderConfig(
 
 final _start = DateTime.utc(2027, 1, 1, 8);
 
-Position _position(int step) => Position(
+Position _position(int step, {double headingAccuracy = 5}) => Position(
   latitude: 31.8,
   longitude: 35.2 + step * 0.0002,
   timestamp: _start.add(Duration(seconds: step * 10)),
@@ -38,7 +40,7 @@ Position _position(int step) => Position(
   altitude: 0,
   altitudeAccuracy: 3,
   heading: 90,
-  headingAccuracy: 5,
+  headingAccuracy: headingAccuracy,
   speed: 2,
   speedAccuracy: 0.2,
 );
@@ -46,6 +48,7 @@ Position _position(int step) => Position(
 class _StreamLocationService extends LocationService {
   final controller = StreamController<Position>.broadcast();
   var subscriptions = 0;
+  var headingAccuracy = 5.0;
 
   @override
   Future<void> ensurePermission() async {}
@@ -124,7 +127,9 @@ void main() {
 
   Future<void> emit(WidgetTester tester, int step) async {
     await tester.runAsync(() async {
-      locations.controller.add(_position(step));
+      locations.controller.add(
+        _position(step, headingAccuracy: locations.headingAccuracy),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 30));
     });
     await tester.pump();
@@ -230,6 +235,182 @@ void main() {
     expect(store.mapTileMode, MapTileMode.auto);
     expect(map(tester).route, isNull);
     expect(map(tester).track.single, const LatLng(31.8, 35.2));
+  });
+
+  const followOn = 'Stop following current position';
+  const followOff = 'Follow current position';
+
+  void expectCentered(WidgetTester tester) {
+    final center = camera(tester).center;
+    expect(center.latitude, closeTo(store.currentLocation!.latitude, 1e-6));
+    expect(center.longitude, closeTo(store.currentLocation!.longitude, 1e-6));
+  }
+
+  Future<void> openMap(WidgetTester tester, {required bool full}) async {
+    await startRun(tester, routeId: 'active');
+    await emit(tester, 0);
+    await emit(tester, 1);
+    if (full) await tap(tester, find.byKey(const ValueKey('open-full-map')));
+    expectCentered(tester);
+  }
+
+  for (final full in [false, true]) {
+    final name = full ? 'full map' : 'record map';
+
+    testWidgets('NAV-005 $name: a nudge keeps following, a pan stops it', (
+      tester,
+    ) async {
+      await openMap(tester, full: full);
+      final center = tester.getCenter(find.byType(FlutterMap));
+
+      var finger = await tester.startGesture(center);
+      for (var i = 0; i < 5; i++) {
+        await finger.moveBy(const Offset(-9, 0));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(store.recordingMapFollow, isTrue);
+      expectCentered(tester);
+
+      finger = await tester.startGesture(center);
+      for (var i = 0; i < 15; i++) {
+        await finger.moveBy(const Offset(-10, 0));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(store.recordingMapFollow, isFalse);
+      final panned = camera(tester).center;
+      await emit(tester, 2);
+      expect(camera(tester).center, panned);
+
+      await tester.ensureVisible(find.byTooltip(followOff));
+      await tap(tester, find.byTooltip(followOff));
+      expectCentered(tester);
+      await emit(tester, 3);
+      expectCentered(tester);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('NAV-005 $name: a pinch keeps following', (tester) async {
+      await openMap(tester, full: full);
+      final center = tester.getCenter(find.byType(FlutterMap));
+      final zoom = camera(tester).zoom;
+
+      // Fingers rarely land together, and they leave the screen moving.
+      final first = await tester.startGesture(center - const Offset(20, 0));
+      for (var i = 0; i < 3; i++) {
+        await first.moveBy(
+          const Offset(-14, 0),
+          timeStamp: Duration(milliseconds: i * 16),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final second = await tester.startGesture(
+        center + const Offset(20, 0),
+        pointer: 7,
+      );
+      for (var i = 3; i < 12; i++) {
+        final time = Duration(milliseconds: i * 16);
+        await first.moveBy(const Offset(-4, 10), timeStamp: time);
+        await second.moveBy(const Offset(12, 10), timeStamp: time);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await first.up(timeStamp: const Duration(milliseconds: 192));
+      await second.up(timeStamp: const Duration(milliseconds: 192));
+      await tester.pumpAndSettle();
+
+      expect(camera(tester).zoom, greaterThan(zoom));
+      expect(store.recordingMapFollow, isTrue);
+      expectCentered(tester);
+    });
+
+    testWidgets('NAV-005 $name: one button centers on the runner and follows', (
+      tester,
+    ) async {
+      await openMap(tester, full: full);
+      expect(find.byTooltip('Center on current location'), findsNothing);
+
+      // Showing the whole route leaves the runner, so the button must say so.
+      final fit = find.byTooltip('Fit route and content (adjust zoom)');
+      await tester.ensureVisible(fit);
+      await tap(tester, fit);
+      expect(find.byTooltip(followOn), findsNothing);
+      final fitted = camera(tester).center;
+      await emit(tester, 2);
+      expect(camera(tester).center, fitted);
+
+      await tester.ensureVisible(find.byTooltip(followOff));
+      await tap(tester, find.byTooltip(followOff));
+      expectCentered(tester);
+      await emit(tester, 3);
+      expectCentered(tester);
+    });
+
+    testWidgets('NAV-013 $name: the runner points where they run', (
+      tester,
+    ) async {
+      await openMap(tester, full: full);
+      double screenAngle() {
+        final arrow = find.byKey(const ValueKey('runner-direction'));
+        final box = tester.renderObject<RenderBox>(arrow);
+        final size = box.size;
+        final tip = box.localToGlobal(Offset(size.width / 2, 0));
+        final tail = box.localToGlobal(Offset(size.width / 2, size.height));
+        final up = tip - tail;
+        return (math.atan2(up.dx, -up.dy) * 180 / math.pi + 360) % 360;
+      }
+
+      // Running direction up: the arrow always points to the top.
+      expect(screenAngle(), anyOf(closeTo(0, 0.5), closeTo(360, 0.5)));
+
+      await tester.runAsync(
+        () => store.setRecordingMapOrientation(MapOrientationMode.northUp),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(screenAngle(), closeTo(90, 0.5));
+    });
+  }
+
+  testWidgets('NAV-013 shows a dot until the direction is known', (
+    tester,
+  ) async {
+    await startRun(tester);
+    locations.headingAccuracy = 0;
+    await emit(tester, 0);
+    expect(find.byKey(const ValueKey('runner-position')), findsOneWidget);
+    expect(find.byKey(const ValueKey('runner-direction')), findsNothing);
+    await emit(tester, 1);
+    expect(find.byKey(const ValueKey('runner-direction')), findsOneWidget);
+  });
+
+  testWidgets('NAV-013 finds the direction of a slow walk without a compass', (
+    tester,
+  ) async {
+    await startRun(tester);
+    // 2.8 m every 3 seconds, each step too short to give a direction.
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() async {
+        locations.controller.add(
+          Position(
+            latitude: 31.8 - i * 0.000025,
+            longitude: 35.2,
+            timestamp: _start.add(Duration(seconds: i * 3)),
+            accuracy: 3,
+            altitude: 0,
+            altitudeAccuracy: 3,
+            heading: 0,
+            headingAccuracy: 0,
+            speed: 0.9,
+            speedAccuracy: 0.2,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      });
+    }
+    expect(store.currentCourseDegrees, closeTo(180, 1));
   });
 
   testWidgets('main map has no run panel without an active run', (

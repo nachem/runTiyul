@@ -654,19 +654,26 @@ void main() {
     tester,
   ) async {
     store.currentLocation = const LatLng(31.7, 35.1);
+    var following = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: TrailMap(
-            store: store,
-            initialCenter: const LatLng(31.7, 35.1),
-            initialZoom: 16.25,
-            showControls: true,
-            followCurrentLocation: true,
-            orientationMode: MapOrientationMode.courseUp,
-            courseDegrees: 90,
-            onFollowCurrentLocationChanged: (_) {},
-            onOrientationModeChanged: (_) {},
+          body: StatefulBuilder(
+            builder: (context, setState) => ListenableBuilder(
+              listenable: store,
+              builder: (context, _) => TrailMap(
+                store: store,
+                initialCenter: const LatLng(31.7, 35.1),
+                initialZoom: 16.25,
+                showControls: true,
+                followCurrentLocation: following,
+                orientationMode: MapOrientationMode.courseUp,
+                courseDegrees: 90,
+                onFollowCurrentLocationChanged: (value) =>
+                    setState(() => following = value),
+                onOrientationModeChanged: (_) {},
+              ),
+            ),
           ),
         ),
       ),
@@ -682,7 +689,7 @@ void main() {
     await tester.pump();
     expect(camera().zoom, 17.25);
 
-    await tester.tap(find.byTooltip('Center on current location'));
+    await tester.tap(find.byTooltip('Follow current position'));
     await tester.pumpAndSettle();
     expect(camera().center.latitude, closeTo(31.8, 0.000001));
     expect(camera().center.longitude, closeTo(35.2, 0.000001));

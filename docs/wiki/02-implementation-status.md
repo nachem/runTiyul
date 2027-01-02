@@ -46,6 +46,31 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
+### 2027-01-02 following the runner and running direction (unreleased)
+
+**NAV-005:** the run maps could lose the runner although the runner had pressed
+a location button. v1.4.9 and v1.4.10 share this code and behaved the same.
+
+- Two buttons looked alike. **Center on current location** centered once; the
+  follow button was at the end of the list, out of view on the recording map.
+  Run maps now have one button, above the zoom buttons, filled while following.
+- Any one-finger movement turned following off, including a brush of the screen
+  or the first finger of a pinch. It now takes a pan of more than 32 pixels.
+- **Center view** and **Fit route** moved the camera but left following on, so
+  the map jumped back at the next fix. They now turn following off.
+- The choice applies before it is saved, not after. Without a run in progress,
+  the button also requests a new position.
+
+**NAV-013:** the position marker is an arrow in the running direction, or a dot
+until one is known. When the phone reports no reliable heading, the direction
+comes from the last 10 seconds of movement of at least 5 m; before, single steps
+under 5 m, as in a walk, gave none. This also feeds the **Running direction**
+orientation.
+
+Limitations: tested with synthetic GPS and touches, not on a phone. Positions
+with accuracy worse than 60 m are still ignored, so the marker and the map wait
+for a better one.
+
 ### 2027-01-02 one screen for searching and planning (v1.4.10)
 
 **RTE-019:** **Plan route** replaces the separate **Create route** and **Find

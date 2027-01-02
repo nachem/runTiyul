@@ -336,8 +336,9 @@ while searching ahead; it never instructs a return to the deviation point.
 `TrailMap` alone owns recording camera movement. It atomically applies current
 position and map rotation from a quality-filtered course, persists Follow
 position and north-up/course-up choices through `AppStore`, and treats a
-single-finger pan as an explicit request to stop position following without
-changing orientation. Pinch/double-tap zoom and rotation retain following; all
+single-finger pan of more than 32 pixels, **Center view**, or **Fit route** as
+an explicit request to stop position following without changing orientation.
+Shorter pans return to the runner. Pinch/double-tap zoom and rotation retain following; all
 tracking and explicit current-location recenter moves preserve the live camera
 zoom so the runner controls map scale.
 

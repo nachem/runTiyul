@@ -209,11 +209,13 @@ both platform builds and publication. Independent public checksum, Android
 identity/signature, provenance, and latest-link verification passed. No physical
 device was installed or tested. The tag remains fixed at that source commit.
 
-### v1.4.10 candidate
+### v1.4.10 release
 
 On 2027-01-02 the workspace version advanced to `1.4.10+20` with
 [authored notes](releases/v1.4.10.md). Formatting, analysis, and all 471 tests
-passed locally. Publication and mobile validation are pending.
+passed locally. [Release run
+53295878642](https://github.com/nachem/runTiyul/actions/runs/53295878642)
+published it the same day. Mobile validation is pending.
 
 ### v1.4.9 release
 
