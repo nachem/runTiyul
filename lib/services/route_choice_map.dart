@@ -18,6 +18,9 @@ typedef _Touch = ({
 /// Answers whether a runner following a route has another mapped way to take at
 /// a bend. Bends where the path merely curves need no turn alert.
 ///
+/// Ways closed to the public count too: a runner sees them and can take them by
+/// mistake, so a turn beside one still needs an alert.
+///
 /// Only the ways around the queried bend are examined, so building one for
 /// every loaded [TrailNetwork] is cheap.
 class RouteChoiceMap {
@@ -29,7 +32,7 @@ class RouteChoiceMap {
         _metersPerLatitude *
         math.max(0.01, math.cos(_origin.latitude * math.pi / 180));
     for (final way in network.trails) {
-      if (!way.routable || way.points.length < 2) continue;
+      if (way.points.length < 2) continue;
       final points = way.points.map(_project).toList(growable: false);
       final index = _ways.length;
       _ways.add((way: way, points: points));
@@ -68,6 +71,10 @@ class RouteChoiceMap {
   static const double _followedArmMeters = 30;
   static const double _followedToleranceMeters = 8;
   static const int _maximumJoins = 4;
+
+  /// Exits this close in direction to the route are easy to confuse with it.
+  static const double _forkAngleDegrees = 50;
+  static const double _forkArmMeters = 10;
 
   final LatLng _origin;
   late final double _metersPerLongitude;
@@ -127,6 +134,44 @@ class RouteChoiceMap {
       }
     }
     return true;
+  }
+
+  /// Whether another way leaves the crossing at [point] in nearly the
+  /// direction the route takes, [bearingDegrees]. "Straight on" is then not
+  /// obvious, even though the route does not turn.
+  bool hasSimilarExit(LatLng point, double bearingDegrees) {
+    final center = _project(point);
+    final checked = <(int, int, String)>{};
+    for (final touch in _touches(center, _matchMeters)) {
+      for (final node in [touch.at, ...touch.points]) {
+        if (_between(node, center) > _matchMeters ||
+            !checked.add((
+              node.x.round(),
+              node.y.round(),
+              touch.way.routingLevel,
+            ))) {
+          continue;
+        }
+        final exits = _arms(
+          node,
+          touch.way.routingLevel,
+          false,
+          _crossingArmMeters,
+        ).where((arm) => _length(arm) >= _forkArmMeters).toList();
+        if (exits.length < 3) continue;
+        final similar = exits.where((arm) {
+          final bearing =
+              math.atan2(arm.last.x - node.x, arm.last.y - node.y) *
+              180 /
+              math.pi;
+          final difference = (bearing - bearingDegrees) % 360;
+          return math.min(difference, 360 - difference) <= _forkAngleDegrees;
+        });
+        // One of them is the route itself.
+        if (similar.length >= 2) return true;
+      }
+    }
+    return false;
   }
 
   /// The distinct directions leading away from [node], each walked for up to

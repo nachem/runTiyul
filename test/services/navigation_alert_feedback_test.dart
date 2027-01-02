@@ -260,46 +260,6 @@ void main() {
     },
   );
 
-  test(
-    'Android voice selection requires an installed offline English voice',
-    () {
-      final selected = NavigationAlertFeedback.selectOfflineEnglishVoice([
-        {
-          'name': 'network-us',
-          'locale': 'en-US',
-          'network_required': '1',
-          'quality': 'very high',
-        },
-        {
-          'name': 'offline-gb',
-          'locale': 'en-GB',
-          'network_required': '0',
-          'quality': 'very high',
-        },
-        {
-          'name': 'offline-us',
-          'locale': 'en-US',
-          'network_required': '0',
-          'quality': 'high',
-        },
-        {
-          'name': 'offline-he',
-          'locale': 'he-IL',
-          'network_required': '0',
-          'quality': 'very high',
-        },
-      ]);
-
-      expect(selected, {'name': 'offline-us', 'locale': 'en-US'});
-      expect(
-        NavigationAlertFeedback.selectOfflineEnglishVoice([
-          {'name': 'network-us', 'locale': 'en-US', 'network_required': '1'},
-        ]),
-        isNull,
-      );
-    },
-  );
-
   test('bundled CC0 cues are valid Ogg files', () async {
     for (final asset in const [
       'assets/audio/navigation/off_route_warning.ogg',
@@ -327,5 +287,67 @@ void main() {
       feedback.notify(offRoute, mode: NavFeedbackMode.toneAndVoice),
       completes,
     );
+  });
+
+  testWidgets('audio that never answers does not silence guidance', (
+    tester,
+  ) async {
+    final never = Completer<bool>().future;
+    final spoken = <String>[];
+    var tones = 0;
+    final feedback = NavigationAlertFeedback(
+      haptic: (_) => never,
+      playTone: (_) {
+        tones++;
+        return never;
+      },
+      speak: (message) async {
+        spoken.add(message);
+        return true;
+      },
+      stop: () => never,
+    );
+
+    NavigationFeedbackResult? result;
+    unawaited(
+      feedback
+          .notify(junction, mode: NavFeedbackMode.toneAndVoice)
+          .then((value) => result = value),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(tones, 1);
+    expect(spoken, hasLength(1));
+    expect(result?.tonePlayed, isFalse);
+    expect(result?.voiceSpoken, isTrue);
+  });
+
+  testWidgets('speech that never answers falls back to a tone', (tester) async {
+    var tones = 0;
+    final feedback = NavigationAlertFeedback(
+      haptic: (_) async {},
+      playTone: (_) async {
+        tones++;
+        return true;
+      },
+      speak: (_) => Completer<bool>().future,
+      wait: (_) async {},
+    );
+
+    NavigationFeedbackResult? result;
+    unawaited(
+      feedback
+          .notify(junction, mode: NavFeedbackMode.voice)
+          .then((value) => result = value),
+    );
+    await tester.pump();
+    expect(result, isNull);
+    await tester.pump(const Duration(seconds: 45));
+    await tester.pump();
+
+    expect(tones, 1);
+    expect(result?.usedToneFallback, isTrue);
   });
 }

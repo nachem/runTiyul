@@ -303,6 +303,7 @@ class NavigationMonitor {
   List<LatLng>? _maneuverRoute;
   List<LatLng>? _maneuverJunctions;
   RouteChoiceMap? _maneuverChoices;
+  bool? _maneuverBends;
   bool? _maneuverStraight;
   List<RouteManeuver> _maneuvers = const [];
   int _maneuverIndex = 0;
@@ -441,7 +442,7 @@ class NavigationMonitor {
         route.length >= 2 &&
         userAlong != null &&
         !_offRouteActive) {
-      _ensureManeuvers(route, junctions, config.bendsEnabled ? null : choices);
+      _ensureManeuvers(route, junctions, choices);
       _skipCompletedManeuvers(userAlong);
       if (_maneuverIndex < _maneuvers.length) {
         final maneuver = _maneuvers[_maneuverIndex];
@@ -538,6 +539,7 @@ class NavigationMonitor {
   ) {
     if (identical(route, _maneuverRoute) &&
         identical(choices, _maneuverChoices) &&
+        config.bendsEnabled == _maneuverBends &&
         config.straightEnabled == _maneuverStraight &&
         identical(junctions, _maneuverJunctions)) {
       return;
@@ -545,11 +547,13 @@ class NavigationMonitor {
     _maneuverRoute = route;
     _maneuverJunctions = junctions;
     _maneuverChoices = choices;
+    _maneuverBends = config.bendsEnabled;
     _maneuverStraight = config.straightEnabled;
     _maneuvers = maneuverPlanner.plan(
       route,
       junctions: junctions,
       choices: choices,
+      includeBends: config.bendsEnabled,
       includeStraight: config.straightEnabled,
     );
     _maneuverIndex = _maneuvers.indexWhere(

@@ -46,6 +46,37 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
+### 2027-01-02 voice guidance recovery and missed turns (unreleased)
+
+Reported from a v1.4.9 run: spoken instructions were not heard, test alerts no
+longer brought them back, and an off-route alert came without the turn alert
+before it. No device log was available; the causes below were found in the code.
+
+- Android does not reconnect a `TextToSpeech` whose engine process died, and
+  `flutter_tts` 4.2.5 then parks every request without an answer. Its check for
+  a lost engine reflects on a private field that Android hides from apps.
+  `NavigationSpeech.kt` now speaks on Android: it answers every request once,
+  replaces an engine that is dead, failing, or silent for 6 seconds, and repeats
+  the same guidance once. iOS still uses `flutter_tts`.
+- Without an installed offline English voice, Android now uses the engine's
+  English language, which may need a connection, before falling back to a tone.
+- `audioplayers` low-latency mode can leave a sound permanently unloaded when it
+  is stopped while loading. Turn and progress alerts share one sound and
+  off-route alerts use another, so one kind could fail alone. Cues now use the
+  regular player, and a player that does not answer is replaced.
+- Every platform call in `NavigationAlertFeedback` has a time limit, so a stuck
+  tone no longer blocks the spoken instruction or later alerts.
+- **NAV-008:** ways closed to the public now count as another way at a bend, and
+  a fork whose other exit leaves within 50 degrees of the route is announced
+  even when "continue straight" alerts are off.
+
+Validation on 2027-01-02 (Flutter 3.44.6): all 474 Flutter tests, analysis, and
+format check passed; 8 Android unit tests with simulated dead, failing, silent,
+and never-starting speech engines passed; the debug APK built.
+
+Limitations: not run on a phone, so neither cause is confirmed as the one behind
+the report. The missed turn's location is unknown.
+
 ### 2027-01-02 one screen for searching and planning (v1.4.10)
 
 **RTE-019:** **Plan route** replaces the separate **Create route** and **Find
@@ -188,7 +219,7 @@ crossings. 557 further alerts there were crossings with a turn under 30 degrees;
 straight-on setting was added after that check and its share was not measured.
 Not run on a phone or against live vector tiles.
 
-Limitations: private ways do not count as another way; paths missing from the
+Limitations: paths missing from the
 map cannot be known; and until map data loads, or offline without cached data,
 every bend is still announced.
 
@@ -886,9 +917,9 @@ Implemented:
   progress, and left-turn junction alerts. Missing system speech falls back to
   the corresponding bundled-tone cadence.
 - Two offline Kenney Interface Sounds cues bundled under CC0 1.0; system TTS
-  uses an installed English voice and platform navigation audio focus.
-- Explicit transient-focus release after the final cue or spoken prompt. Android
-  low-latency tones are stopped after their known duration; iOS deactivates the
+  prefers an installed English voice and uses platform navigation audio focus.
+- Explicit transient-focus release after the final cue or spoken prompt. Tones
+  are stopped after their known duration; iOS deactivates the
   shared audio session while notifying interrupted audio apps so music can
   resume. Superseded alerts cannot release a newer alert's audio ownership.
 - Activity history, detail summary/map, and confirmed deletion.
@@ -1064,7 +1095,7 @@ limits, and production licensing still require independent verification.
 - Fine, coarse, background location, foreground service, foreground location
   service, notification, wake-lock, and internet permissions are declared.
 - Text-to-speech service discovery is declared, voice prompts request navigation
-  audio attributes/focus, and low-latency tone playback is explicitly stopped
+  audio attributes/focus, and tone playback is explicitly stopped
   after its final cue to abandon transient focus.
 - Release builds require the permanent secret-backed RSA key and fail closed
   when any signing value is absent. GitHub Actions holds four encrypted signing

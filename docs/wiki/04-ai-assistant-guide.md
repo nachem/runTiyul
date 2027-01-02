@@ -368,9 +368,11 @@ resume, use airplane mode, view usage, and delete data.
   required.
 - Overlapping areas make naive recursive directory deletion unsafe.
 - GPS altitude is noisy; summing every positive delta exaggerates elevation.
-- Android `audioplayers` low-latency mode uses SoundPool without a completion
-  callback. A short cue that requests focus must be explicitly stopped after
-  its known duration or other media may remain paused or ducked.
+- Do not use Android `audioplayers` low-latency mode for alerts. A sound stopped
+  while loading can stay unloaded for the rest of the process. A short cue that
+  requests focus must still be stopped after its known duration.
+- Do not use `flutter_tts` 4.2.5 for Android guidance: it cannot recover after
+  the system speech engine dies. Use `NavigationSpeech.kt`.
 - A Windows host cannot validate iOS runtime behavior.
 - OpenMapTiles display geometry is not a complete pedestrian-routing graph.
   Missing topology/access rules require explicit limitations, not invented links.

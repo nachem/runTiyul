@@ -666,7 +666,8 @@ class _AlertSettingsSheetState extends State<AlertSettingsSheet> {
                     : null,
                 title: const Text('Announce "continue straight"'),
                 subtitle: const Text(
-                  'When off, crossings where you go straight on are silent.',
+                  'When off, crossings where you go straight on are silent, '
+                  'except forks with another way in nearly the same direction.',
                 ),
               ),
               SwitchListTile(

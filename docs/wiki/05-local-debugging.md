@@ -192,7 +192,8 @@ are also available. Tap **Off route**, **Junction**, **Route finder**, and
 unsaved selection. The same sheet configures off-route reminder cadence and
 on-route progress announcements by distance or time.
 
-Voice uses an installed English system voice and works without network access.
+Voice prefers an installed English system voice, which works without network
+access, and otherwise uses the engine's English language.
 If speech is unavailable, Voice falls back to the bundled tone and the preview
 shows a message. The device media volume controls the output.
 
@@ -223,6 +224,12 @@ Physical-device verification must cover:
 10. Screen locked and app backgrounded on Android and iOS.
 11. Missing or disabled English TTS, confirming the matching tone-pattern
   fallback.
+12. Recovery: during a run, force-stop the system speech engine (for example
+  `adb shell am force-stop com.google.android.tts`), then confirm the next alert
+  is spoken. `adb logcat -s NavigationSpeech` shows the replacement.
+
+Android speech unit tests run with `./gradlew :app:testDebugUnitTest` in
+`android/`.
 
 Automated tests validate event routing and phrases but cannot prove audibility,
 voice installation, output routing, or background playback.
