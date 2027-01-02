@@ -46,7 +46,7 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
-### 2027-01-02 one screen for searching and planning (unreleased)
+### 2027-01-02 one screen for searching and planning (v1.4.10)
 
 **RTE-019:** **Plan route** replaces the separate **Create route** and **Find
 routes online** screens. It opens from Routes, from the main map's search
