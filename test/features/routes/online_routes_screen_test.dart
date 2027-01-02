@@ -217,7 +217,12 @@ void main() {
     await tester.pumpAndSettle();
     TrailMap map() => tester.widget<TrailMap>(find.byType(TrailMap));
     expect(map().foundRoutes.single.color, Colors.red.shade700);
-    expect(find.textContaining('11.10 km'), findsOneWidget);
+    expect(find.text('11.10 km'), findsOneWidget);
+    expect(
+      find.text('Hiking route \u2022 Local \u2022 Red marking'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.hiking), findsOneWidget);
 
     // Away from every line nothing opens.
     map().onTap!(const LatLng(31.75, 35.19));

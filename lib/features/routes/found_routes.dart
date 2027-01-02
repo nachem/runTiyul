@@ -42,25 +42,46 @@ class FoundRouteTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    leading: Icon(
-      route.kind == OnlineRouteKind.cycling
-          ? Icons.directions_bike
-          : Icons.hiking,
-      color: foundRouteColor(route),
-    ),
-    title: Text(route.name),
-    subtitle: Text(
-      [
-        if (lines.lengths[route.id] case final meters?) formatDistance(meters),
-        if (route.detail.isEmpty) route.kind.label else route.detail,
-      ].join(' \u2022 '),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    ),
-    onTap: onTap,
-  );
+  Widget build(BuildContext context) {
+    final facts = route.facts;
+    final length = lines.lengths[route.id];
+    final summary = [
+      facts['Type'] ?? route.kind.label,
+      ?facts['Reach'],
+      ?facts['Shape'],
+      if (facts['Marking'] case final marking?) '$marking marking',
+      if (facts['Number'] case final number?) 'No.\u00a0$number',
+      if (facts['Difficulty'] case final difficulty?) 'Difficulty: $difficulty',
+    ].join(' \u2022 ');
+    return ListTile(
+      leading: Icon(_typeIcon(route), color: foundRouteColor(route)),
+      title: Text(route.name),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(summary),
+          if (route.detail.isNotEmpty)
+            Text(route.detail, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+      ),
+      trailing: length == null
+          ? null
+          : Text(
+              formatDistance(length),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+      onTap: onTap,
+    );
+  }
 }
+
+IconData _typeIcon(OnlineRoute route) => switch (route.facts['Type']) {
+  'Walking route' => Icons.directions_walk,
+  'Running route' => Icons.directions_run,
+  'Mountain bike route' => Icons.terrain,
+  _ when route.kind == OnlineRouteKind.cycling => Icons.directions_bike,
+  _ => Icons.hiking,
+};
 
 /// Returns the one of [routes] drawn under [point], asking which when several
 /// share the trail there. [view] is the area shown across [widthPixels].

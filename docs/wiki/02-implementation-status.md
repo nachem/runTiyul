@@ -51,9 +51,10 @@ hosting remain proposals only.
 **RTE-017/RTE-018:** online routes are drawn on the map, not only listed.
 
 - **Find routes online** draws the results in their trail-marking colors. A tap
-  opens the route, or lists the routes that share that trail. The list shows
-  the full length; the details add type, reach, shape, marking, number,
-  description, and other mapped facts above the height profile.
+  opens the route, or lists the routes that share that trail. Each list
+  row shows a type icon, full length, type, reach, shape, marking, number, and
+  difficulty where mapped; the details add description and other mapped facts
+  above the height profile.
 - The main map has a **Show online routes on the map** button, off at every
   start. `OnlineRouteLayer` loads the visible area plus a margin once the map
   rests, and `selectRoutesForZoom` limits how many routes are drawn. Both
