@@ -200,7 +200,7 @@ package. Terrain belongs only to the **Topographic vector** offline type.
   conversion so normal retry/resume semantics remain honest.
 - Online maps and raster offline downloads never make a separate elevation
   request. Height profiles do, separately from any map; see
-  [implementation status](02-implementation-status.md#2027-01-01-height-profiles-unreleased). CyclOSM already carries provider-rendered topography in its raster.
+  [implementation status](02-implementation-status.md#2027-01-01-height-profiles-v149). CyclOSM already carries provider-rendered topography in its raster.
 - Converted areas credit both the vector basemap and Terrain Tiles source.
 - Startup performs a one-time cleanup of raw `aws-terrarium` files/records,
   the old cache directory, and obsolete settings from the superseded design.
