@@ -46,6 +46,32 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
+### 2027-01-02 online routes on the map (unreleased)
+
+**RTE-017/RTE-018:** online routes are drawn on the map, not only listed.
+
+- **Find routes online** draws the results in their trail-marking colors. A tap
+  opens the route, or lists the routes that share that trail. The list shows
+  the full length; the details add type, reach, shape, marking, number,
+  description, and other mapped facts above the height profile.
+- The main map has a **Show online routes on the map** button, off at every
+  start. `OnlineRouteLayer` loads the visible area plus a margin once the map
+  rests, and `selectRoutesForZoom` limits how many routes are drawn. Both
+  screens use the same limits, and lines are thinner when zoomed out.
+- Two requests serve one area: the route list, then the lines cut to that area
+  with full lengths. One answer holds at most 100 drawn routes; the main map
+  loads again after zooming in when an area had more.
+
+Validated with unit and widget tests and, on 2027-01-02, against the live
+servers for the area west of Jerusalem: zoom 11, 12, and 13.5 took 14, 4, and
+6 seconds and drew 15, 25, and 40 routes, with the Israel National Trail first.
+The main server was busy for most requests and the backup answered. Not run on
+a phone.
+
+Limitations: the main-map button shows walking routes only and is not offered
+on the map of an active run. Lengths are those of the mapped route, so a route
+mapped in both directions can read long. Lines are not kept after a restart.
+
 ### 2027-01-01 height profiles (unreleased)
 
 **RTE-015:** route details, activity details, and the online route preview show

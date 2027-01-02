@@ -74,7 +74,9 @@ When you use **Find routes online**, the map area or the name you typed, with th
 approximate map location, is sent to public OpenStreetMap search servers
 (`overpass.private.coffee`, `ovp.dresel.systems`, and
 `nominatim.openstreetmap.org`). This happens only when you search or open a
-result, and never in Offline mode.
+result, and never in Offline mode. While **Show online routes on the map** is
+on, the area you view is also sent each time the map moves to a new place. It is
+off whenever the app starts.
 
 RunTiyul does not send the recorded activity database or complete GPX tracks to
 these providers. Nevertheless, a sequence of tile requests can reveal an area

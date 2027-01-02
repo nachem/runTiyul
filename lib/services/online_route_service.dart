@@ -20,6 +20,9 @@ enum OnlineRouteKind {
   final String label;
 }
 
+/// How far-reaching a route is, from least to most.
+enum RouteReach { unknown, local, regional, national, international }
+
 /// A marked route found in OpenStreetMap. Geometry is fetched separately.
 class OnlineRoute {
   const OnlineRoute({
@@ -28,6 +31,9 @@ class OnlineRoute {
     required this.kind,
     this.bounds,
     this.detail = '',
+    this.marking = '',
+    this.facts = const {},
+    this.reach = RouteReach.unknown,
   });
 
   /// OpenStreetMap relation id.
@@ -38,6 +44,26 @@ class OnlineRoute {
 
   /// English name, endpoints, or description. Empty when none is mapped.
   final String detail;
+
+  /// Color name of the painted trail marking, such as "blue". Empty when none
+  /// is mapped.
+  final String marking;
+
+  /// What is known about the route, as label and value, in display order.
+  final Map<String, String> facts;
+  final RouteReach reach;
+}
+
+/// What the map and list show for found routes, keyed by [OnlineRoute.id].
+class RouteLines {
+  const RouteLines({this.pieces = const {}, this.lengths = const {}});
+
+  /// Lines to draw.
+  final Map<int, List<List<LatLng>>> pieces;
+
+  /// Total mapped length in meters, also of the part outside the area. It
+  /// includes side branches.
+  final Map<int, double> lengths;
 }
 
 /// A named place or nature area found in OpenStreetMap.
@@ -59,8 +85,8 @@ class OnlinePlace {
 /// servers, and places and nature areas through Nominatim.
 ///
 /// Requests are only ever made for an explicit user action. The server is a
-/// shared community service, so searches never run on their own, results are
-/// bounded, and repeated searches are answered from memory.
+/// shared community service, so nothing is requested until the user searches or
+/// turns on the map layer, results are bounded, and repeated searches are answered from memory.
 class OnlineRouteService {
   OnlineRouteService({
     this._client,
@@ -102,7 +128,12 @@ class OnlineRouteService {
   /// Name searches cover this distance around the map center.
   static const nameSearchRadiusMeters = 150000.0;
 
-  static const _maxRoutes = 200;
+  /// Most routes one search lists.
+  static const maxRoutes = 200;
+
+  /// Most routes drawn for one search, which keeps the answer a few megabytes.
+  static const maxLineRoutes = 100;
+  static const _lineCacheLimit = 5;
   static const _maxResponseBytes = 20 * 1024 * 1024;
   static const _timeout = Duration(seconds: 40);
   static const _cacheLimit = 20;
@@ -123,6 +154,7 @@ class OnlineRouteService {
   /// Wait before trying a busy server again. Overpass asks for 10 seconds.
   final Duration _busyDelay;
   final Map<String, Map<String, Object?>> _cache = {};
+  final Map<String, RouteLines> _lineCache = {};
   final Uri _placeEndpoint;
   final Map<String, List<OnlinePlace>> _places = {};
   DateTime _nextPlaceRequest = DateTime(0);
@@ -144,7 +176,7 @@ class OnlineRouteService {
       '$_header'
       'relation["type"="route"]["route"~"^($_footRoutes|$_cyclingRoutes)\$"]'
       '(${_box(bounds)});'
-      'out tags bb $_maxRoutes;',
+      'out tags bb $maxRoutes;',
       near: bounds.center,
     );
     return response.map((json) => _routes(json, near: bounds.center));
@@ -171,7 +203,7 @@ class OnlineRouteService {
       '$_header'
       'relation["type"="route"]["route"~"^($_footRoutes|$_cyclingRoutes)\$"]'
       '[~"^(name|name:en|name:he)\$"~"$pattern",i](${_box(bounds)});'
-      'out tags bb $_maxRoutes;',
+      'out tags bb $maxRoutes;',
       near: near,
     );
     return response.map((json) => _routes(json, near: near, query: query));
@@ -225,6 +257,61 @@ class OnlineRouteService {
     });
   }
 
+  /// Fetches the map lines of the first [maxLineRoutes] of [routes], keyed by
+  /// route id. With [within], lines are cut to that area. The pieces are for
+  /// drawing only; use [download] for a line that can be followed.
+  Future<Result<RouteLines>> lines(
+    List<OnlineRoute> routes, {
+    GeoBounds? within,
+  }) async {
+    final ids = routes.take(maxLineRoutes).map((route) => route.id);
+    if (ids.isEmpty) return const Result.ok(RouteLines());
+    final query =
+        '$_header'
+        'relation(id:${ids.join(',')})->.r;'
+        '.r out skel geom${within == null ? '' : '(${_box(within)})'};'
+        '.r convert route ::id=id(),length=length();'
+        'out tags;';
+    final cached = _lineCache.remove(query);
+    if (cached != null) return Result.ok(_lineCache[query] = cached);
+    final response = await _run(
+      query,
+      near: within?.center ?? routes.first.bounds?.center,
+      // The raw answer is large, so only the parsed lines are kept.
+      remember: false,
+    );
+    return response.map((json) {
+      final lines = RouteLines(
+        pieces: {
+          for (final element in _elements(json))
+            if (element case {
+              'id': final int id,
+              'members': final List members,
+            })
+              id: [
+                for (final member in members.whereType<Map<String, Object?>>())
+                  ...OsmRouteAssembler.pieces(member['geometry']),
+              ],
+        },
+        lengths: {
+          for (final element in _elements(json))
+            if (element case {
+              'type': 'route',
+              'id': final int id,
+              'tags': {'length': final Object length},
+            })
+              if (double.tryParse('$length') case final meters? when meters > 0)
+                id: meters,
+        },
+      );
+      _lineCache[query] = lines;
+      if (_lineCache.length > _lineCacheLimit) {
+        _lineCache.remove(_lineCache.keys.first);
+      }
+      return lines;
+    });
+  }
+
   /// Downloads [route] and returns its continuous sections, longest first.
   Future<Result<List<List<LatLng>>>> download(OnlineRoute route) async {
     final response = await _run(
@@ -251,6 +338,7 @@ class OnlineRouteService {
   Future<Result<Map<String, Object?>>> _run(
     String query, {
     LatLng? near,
+    bool remember = true,
   }) async {
     final cached = _cache.remove(query);
     if (cached != null) {
@@ -276,8 +364,10 @@ class OnlineRouteService {
           NetworkFailure('The search took too long. Try a smaller area.'),
         );
       }
-      _cache[query] = json;
-      if (_cache.length > _cacheLimit) _cache.remove(_cache.keys.first);
+      if (remember) {
+        _cache[query] = json;
+        if (_cache.length > _cacheLimit) _cache.remove(_cache.keys.first);
+      }
       return Result.ok(json);
     });
   }
@@ -439,6 +529,9 @@ class OnlineRouteService {
         name: tags['name'] ?? tags['name:en'] ?? _markedName(tags, id),
         kind: cycling ? OnlineRouteKind.cycling : OnlineRouteKind.foot,
         bounds: _bounds(element),
+        marking: _marking(tags),
+        facts: _facts(tags),
+        reach: _reach(tags),
         detail: [
           if (tags['name'] != null && tags['name:en'] != tags['name'])
             ?tags['name:en'],
@@ -455,12 +548,68 @@ class OnlineRouteService {
     );
   }
 
+  static Map<String, String> _facts(Map<String, String> tags) {
+    final type = switch (tags['route']) {
+      'hiking' => 'Hiking route',
+      'foot' || 'walking' => 'Walking route',
+      'running' => 'Running route',
+      'bicycle' => 'Cycling route',
+      'mtb' => 'Mountain bike route',
+      _ => null,
+    };
+    final marking = _marking(tags);
+    return {
+      'Type': ?type,
+      'Reach': ?switch (_reach(tags)) {
+        RouteReach.local => 'Local',
+        RouteReach.regional => 'Regional',
+        RouteReach.national => 'National',
+        RouteReach.international => 'International',
+        RouteReach.unknown => null,
+      },
+      'Shape': ?switch (tags['roundtrip']) {
+        'yes' => 'Round trip',
+        'no' => 'One way',
+        _ => null,
+      },
+      if (marking.isNotEmpty)
+        'Marking': '${marking[0].toUpperCase()}${marking.substring(1)}',
+      'Number': ?tags['ref'],
+      'English name': ?(tags['name'] == null || tags['name:en'] == tags['name']
+          ? null
+          : tags['name:en']),
+      'From': ?tags['from'],
+      'To': ?tags['to'],
+      'About': ?tags['description'],
+      'Difficulty': ?(tags['sac_scale'] ?? tags['mtb:scale'])?.replaceAll(
+        '_',
+        ' ',
+      ),
+      'Maintained by': ?tags['operator'],
+      'Website': ?(tags['website'] ?? tags['url']),
+    };
+  }
+
+  static RouteReach _reach(Map<String, String> tags) =>
+      switch (tags['network']) {
+        'lwn' || 'lcn' => RouteReach.local,
+        'rwn' || 'rcn' => RouteReach.regional,
+        'nwn' || 'ncn' => RouteReach.national,
+        'iwn' || 'icn' => RouteReach.international,
+        _ => RouteReach.unknown,
+      };
+
+  static String _marking(Map<String, String> tags) {
+    final marking =
+        tags['osmc:symbol']?.split(':').first ?? tags['colour'] ?? '';
+    return RegExp(r'^[a-z]+$').hasMatch(marking) ? marking : '';
+  }
+
   /// Describes an unnamed route by its painted marking, such as
   /// "Blue trail 9340". Most local trails in Israel have only that.
   static String _markedName(Map<String, String> tags, int id) {
-    final marking =
-        tags['osmc:symbol']?.split(':').first ?? tags['colour'] ?? '';
-    final color = RegExp(r'^[a-z]+$').hasMatch(marking)
+    final marking = _marking(tags);
+    final color = marking.isNotEmpty
         ? '${marking[0].toUpperCase()}${marking.substring(1)} trail'
         : 'Unnamed trail';
     return '$color ${tags['ref'] ?? '($id)'}';

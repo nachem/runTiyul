@@ -541,6 +541,12 @@ area. `OsmRouteAssembler` is pure geometry. The screen shows places and routes
 independently as each answer arrives. Downloaded geometry is stored unchanged,
 without snapping or cleanup.
 
+Map lines (`RTE-017`, `RTE-018`) are fetched separately, cut to the area, and
+used only for drawing; following a route always needs its download.
+`OnlineRouteLayer` holds the main map's switch, loading, and messages, and is
+owned by `AppStore` so that it survives tab changes. `selectRoutesForZoom` is
+the single place that decides how many routes a zoom level shows.
+
 ### 9.2 Download planning
 
 The planner converts geographic bounds and inclusive zoom levels to unique XYZ

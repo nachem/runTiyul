@@ -18,6 +18,14 @@ import '../../services/tile_store.dart';
 import '../../services/trail_extractor.dart';
 import 'vector_way_overlay_controller.dart';
 
+/// A line of a found route and the color to draw it in.
+class MapRouteLine {
+  const MapRouteLine({required this.points, required this.color});
+
+  final List<LatLng> points;
+  final Color color;
+}
+
 class TrailMap extends StatefulWidget {
   const TrailMap({
     super.key,
@@ -34,6 +42,8 @@ class TrailMap extends StatefulWidget {
     this.onLongPress,
     this.highlightedWaypoint,
     this.trailOverlay = const [],
+    this.foundRoutes = const [],
+    this.focusBounds,
     this.waypointMarkers,
     this.onWaypointTap,
     this.onVisibleBoundsChanged,
@@ -77,6 +87,13 @@ class TrailMap extends StatefulWidget {
   /// Faint reference trails drawn beneath the route (the real trail network in
   /// follow-trails editing mode).
   final List<List<LatLng>> trailOverlay;
+
+  /// Routes found by a search, drawn at every zoom in their own colors.
+  final List<MapRouteLine> foundRoutes;
+
+  /// An area to frame like other content when [autoFit] is on, without drawing
+  /// its outline.
+  final GeoBounds? focusBounds;
 
   /// When set, these are shown as the numbered markers instead of [waypoints],
   /// so the route line and its editable anchors can differ.
@@ -284,6 +301,7 @@ class _TrailMapState extends State<TrailMap> {
       _routePoints.isNotEmpty ||
       widget.track.isNotEmpty ||
       widget.waypoints.isNotEmpty ||
+      widget.focusBounds != null ||
       (widget.selection != null && !widget.selection!.crossesAntimeridian);
 
   /// A stable fingerprint of the primary content so auto-fit only re-runs when
@@ -301,6 +319,7 @@ class _TrailMapState extends State<TrailMap> {
           : '${selection.north},${selection.south},'
                 '${selection.east},${selection.west}',
       widget.store.focusedOfflineArea?.id ?? '',
+      widget.focusBounds ?? '',
     ].join('|');
   }
 
@@ -535,12 +554,9 @@ class _TrailMapState extends State<TrailMap> {
       if (includeLocation && widget.store.currentLocation != null)
         widget.store.currentLocation!,
     ];
-    final selection = widget.selection;
-    if (selection != null && !selection.crossesAntimeridian) {
-      points.addAll([
-        LatLng(selection.north, selection.west),
-        LatLng(selection.south, selection.east),
-      ]);
+    for (final box in [widget.selection, widget.focusBounds]) {
+      if (box == null || box.crossesAntimeridian) continue;
+      points.addAll([LatLng(box.north, box.west), LatLng(box.south, box.east)]);
     }
     return points;
   }
@@ -800,6 +816,24 @@ class _TrailMapState extends State<TrailMap> {
                         borderColor: Colors.teal,
                         borderStrokeWidth: 2,
                       ),
+                ],
+              ),
+            if (widget.foundRoutes.isNotEmpty)
+              PolylineLayer(
+                key: const ValueKey('found-routes'),
+                polylines: [
+                  for (final line in widget.foundRoutes)
+                    Polyline(
+                      points: renderPoints(line.points),
+                      color: line.color,
+                      strokeWidth: _cameraZoom < 12
+                          ? 2.5
+                          : _cameraZoom < 14
+                          ? 3
+                          : 4,
+                      borderColor: Colors.white,
+                      borderStrokeWidth: _cameraZoom < 12 ? 0.75 : 1.5,
+                    ),
                 ],
               ),
             if (_showTrails && otherRoutePoints.isNotEmpty)

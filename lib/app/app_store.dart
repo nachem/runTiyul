@@ -31,6 +31,7 @@ import '../services/navigation_alert_feedback.dart';
 import '../services/navigation_back_planner.dart';
 import '../services/navigation_monitor.dart';
 import '../services/offline_download_service.dart';
+import '../services/online_route_layer.dart';
 import '../services/online_route_service.dart';
 import '../services/route_geometry_cleaner.dart';
 import '../services/route_trail_builder.dart';
@@ -89,6 +90,9 @@ class AppStore extends ChangeNotifier {
   final VectorAreaConversionService vectorConverter;
   final RouteTrailBuilder routeTrailBuilder;
   final OnlineRouteService onlineRoutes;
+
+  /// Online routes drawn on the main map while the user has them turned on.
+  late final onlineRouteLayer = OnlineRouteLayer(onlineRoutes);
   final ElevationProfileService elevationProfiles;
 
   /// Keeps downloads alive while the app is backgrounded (an Android foreground
@@ -1993,6 +1997,7 @@ class AppStore extends ChangeNotifier {
     _elapsedTimer?.cancel();
     if (_backgroundServiceActive) unawaited(backgroundDownloads.stop());
     elevationProfiles.dispose();
+    onlineRouteLayer.dispose();
     unawaited(_navigationAlertFeedback.dispose());
     unawaited(
       _offlineWork.then((_) {
