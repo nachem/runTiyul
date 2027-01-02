@@ -613,42 +613,12 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  /// RTE-014: saves a route found online. The geometry already follows mapped
-  /// ways, so it is stored as downloaded, without cleaning or snapping.
-  Future<TrailRoute?> saveOnlineRoute(
-    String name,
-    List<RoutePoint> points,
-  ) async {
-    final now = DateTime.now().toUtc();
-    final route = TrailRoute(
-      id: RouteId.generate().value,
-      name: routes.any((existing) => existing.name == name)
-          ? '$name (${routes.length + 1})'
-          : name,
-      source: RouteSource.online,
-      createdAt: now,
-      updatedAt: now,
-      points: points,
-    );
-    try {
-      await _saveRoute(route);
-      routes = [route, ...routes];
-      // Browsing during a run must not change the route being followed.
-      if (activeActivity == null) selectedRoute = route;
-      errorMessage = null;
-      notifyListeners();
-      return route;
-    } on Object catch (error) {
-      _setError('Could not save route: $error');
-      return null;
-    }
-  }
-
   Future<bool> saveManualRoute(
     String name,
     List<LatLng> points, {
     bool? snapToTrailsOverride,
     bool preserveGeometry = false,
+    RouteSource source = RouteSource.manual,
   }) async {
     if (points.length < 2) {
       _setError('A route needs at least two map points.');
@@ -662,7 +632,7 @@ class AppStore extends ChangeNotifier {
     final route = TrailRoute(
       id: RouteId.generate().value,
       name: trimmed.isEmpty ? 'Route ${routes.length + 1}' : trimmed,
-      source: RouteSource.manual,
+      source: source,
       createdAt: now,
       updatedAt: now,
       points: cleanedPoints
@@ -677,7 +647,8 @@ class AppStore extends ChangeNotifier {
     try {
       await _saveRoute(route);
       routes = [route, ...routes];
-      selectedRoute = route;
+      // Planning during a run must not change the route being followed.
+      if (activeActivity == null) selectedRoute = route;
       errorMessage = null;
       notifyListeners();
       // Snapping to nearby trails needs the network, so it runs after the

@@ -543,6 +543,10 @@ area. `OsmRouteAssembler` is pure geometry. The screen shows places and routes
 independently as each answer arrives. Downloaded geometry is stored unchanged,
 without snapping or cleanup.
 
+The route planner (`RTE-019`) keeps `RouteSearch` (results, no route edits)
+separate from `RouteEditorDraft` (route geometry, no network). A found line in a
+draft is never planned again as a whole.
+
 Map lines (`RTE-017`, `RTE-018`) are fetched separately, cut to the area, and
 used only for drawing; following a route always needs its download.
 `OnlineRouteLayer` holds the main map's switch, loading, and messages, and is

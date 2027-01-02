@@ -11,7 +11,7 @@ import '../about/app_version_dialogs.dart';
 import '../offline_maps/offline_maps_screen.dart';
 import '../recording/active_run_map.dart';
 import '../routes/found_routes.dart';
-import '../routes/online_routes_screen.dart';
+import '../routes/route_planner_screen.dart';
 import 'trail_map.dart';
 
 /// A stable widget-key identity for the focused offline-area preview. It
@@ -47,18 +47,21 @@ class MapScreen extends StatelessWidget {
     final view = store.visibleMapBounds;
     if (view == null) return;
     final layer = store.onlineRouteLayer;
-    final route = await pickFoundRoute(
+    final route = await chooseFoundRoute(
       context,
-      point: point,
-      view: view,
-      widthPixels: widthPixels,
-      routes: layer.routes,
-      lines: layer.lines,
+      foundRoutesAt(
+        point,
+        view: view,
+        widthPixels: widthPixels,
+        routes: layer.routes,
+        lines: layer.lines,
+      ),
+      layer.lines,
     );
     if (route == null || !context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => OnlineRoutesScreen(store: store, initialRoute: route),
+        builder: (_) => RoutePlannerScreen(store: store, foundRoute: route),
       ),
     );
   }
@@ -136,11 +139,12 @@ class MapScreen extends StatelessWidget {
                 }
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => OnlineRoutesScreen(store: store),
+                    builder: (_) =>
+                        RoutePlannerScreen(store: store, startAtMapView: true),
                   ),
                 );
               },
-              tooltip: 'Find routes online',
+              tooltip: 'Find or plan a route',
               icon: const Icon(Icons.travel_explore),
             ),
           ),

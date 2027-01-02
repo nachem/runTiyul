@@ -22,11 +22,15 @@ Color foundRouteColor(OnlineRoute route) => switch (route.marking) {
 
 List<MapRouteLine> foundRouteLines(
   Iterable<OnlineRoute> routes,
-  RouteLines lines,
-) => [
+  RouteLines lines, {
+  bool faded = false,
+}) => [
   for (final route in routes)
     for (final piece in lines.pieces[route.id] ?? const <List<LatLng>>[])
-      MapRouteLine(points: piece, color: foundRouteColor(route)),
+      MapRouteLine(
+        points: piece,
+        color: foundRouteColor(route).withValues(alpha: faded ? 0.45 : 1),
+      ),
 ];
 
 class FoundRouteTile extends StatelessWidget {
@@ -83,16 +87,15 @@ IconData _typeIcon(OnlineRoute route) => switch (route.facts['Type']) {
   _ => Icons.hiking,
 };
 
-/// Returns the one of [routes] drawn under [point], asking which when several
-/// share the trail there. [view] is the area shown across [widthPixels].
-Future<OnlineRoute?> pickFoundRoute(
-  BuildContext context, {
-  required LatLng point,
+/// The ones of [routes] drawn under [point]. [view] is the area shown across
+/// [widthPixels].
+List<OnlineRoute> foundRoutesAt(
+  LatLng point, {
   required GeoBounds view,
   required double widthPixels,
   required Iterable<OnlineRoute> routes,
   required RouteLines lines,
-}) async {
+}) {
   const reachPixels = 20;
   final reach =
       const GeoDistance().metersBetween(
@@ -101,7 +104,7 @@ Future<OnlineRoute?> pickFoundRoute(
       ) /
       widthPixels *
       reachPixels;
-  final near = [
+  return [
     for (final route in routes)
       if ((lines.pieces[route.id] ?? const <List<LatLng>>[]).any(
         (piece) =>
@@ -111,6 +114,14 @@ Future<OnlineRoute?> pickFoundRoute(
       ))
         route,
   ];
+}
+
+/// Returns the route in [near], asking which one when several share the trail.
+Future<OnlineRoute?> chooseFoundRoute(
+  BuildContext context,
+  List<OnlineRoute> near,
+  RouteLines lines,
+) async {
   if (near.length < 2) return near.firstOrNull;
   return showModalBottomSheet<OnlineRoute>(
     context: context,

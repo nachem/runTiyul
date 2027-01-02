@@ -46,11 +46,40 @@ hosting remain proposals only.
 
 ## 2. Verified feature matrix
 
+### 2027-01-02 one screen for searching and planning (v1.4.10)
+
+**RTE-019:** **Plan route** replaces the separate **Create route** and **Find
+routes online** screens. It opens from Routes, from the main map's search
+button, and from a tapped online route; **Edit waypoints** opens the same screen
+for a saved route.
+
+- `route_planner_screen.dart` owns the route being planned,
+  `route_search.dart` the search and its results, and
+  `route_planner_panels.dart` the results and found-route panels.
+- `MeasuredLine` cuts a found route from A to B in either direction, and through
+  the start of a round route. `RouteEditorDraft.appendLine` adds it unchanged
+  and marks the draft with `keepsGeometry`: later edits then plan only the
+  neighboring sections, and saving does not snap the route again. Mapped ways up
+  to 25 m beside the found line count as the same path when joining.
+- While found routes are drawn, tapping one opens it instead of adding a point;
+  **Add only the tapped point** is offered there.
+- **Full map** hides everything except the map, its buttons, and one line of
+  status. Back leaves it first.
+- Saving any planned route during a run no longer changes the route being
+  followed.
+
+Validated on 2027-01-02 with unit and widget tests only: all 471 tests and
+`flutter analyze --no-pub` passed (Flutter 3.44.6). Joining a real found route to
+the configured vector map and dragging on a phone are unverified.
+
+Limitations: a found route is added at the end of the route, not in the middle.
+Leaving the screen discards an unsaved route without asking, as before.
+
 ### 2027-01-02 online routes on the map (v1.4.9)
 
 **RTE-017/RTE-018:** online routes are drawn on the map, not only listed.
 
-- **Find routes online** draws the results in their trail-marking colors. A tap
+- **Find routes online** (now part of **Plan route**) draws the results in their trail-marking colors. A tap
   opens the route, or lists the routes that share that trail. Each list
   row shows a type icon, full length, type, reach, shape, marking, number, and
   difficulty where mapped; the details add description and other mapped facts
