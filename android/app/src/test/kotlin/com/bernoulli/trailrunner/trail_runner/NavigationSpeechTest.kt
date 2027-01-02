@@ -27,6 +27,7 @@ class NavigationSpeechTest {
         context: Context,
         private val behavior: Behavior,
         private val offlineVoices: Set<Voice>,
+        private val languageVoice: Voice?,
     ) : TextToSpeech(context, null) {
         val spoken = mutableListOf<String>()
         var selectedVoice: Voice? = null
@@ -40,6 +41,8 @@ class NavigationSpeechTest {
         }
 
         override fun getVoices(): Set<Voice> = offlineVoices
+
+        override fun getVoice(): Voice? = languageVoice
 
         override fun setVoice(voice: Voice?): Int {
             selectedVoice = voice
@@ -81,9 +84,10 @@ class NavigationSpeechTest {
     private fun speech(
         vararg behaviors: Behavior,
         voices: Set<Voice> = setOf(voice("offline-us", Locale.US)),
+        languageVoice: Voice? = null,
     ) = NavigationSpeech(RuntimeEnvironment.getApplication()) { context, listener ->
         val behavior = behaviors[engines.size]
-        FakeEngine(context, behavior, voices).also {
+        FakeEngine(context, behavior, voices, languageVoice).also {
             engines += it
             if (behavior != Behavior.NEVER_STARTS) listener.onInit(TextToSpeech.SUCCESS)
         }
@@ -188,14 +192,23 @@ class NavigationSpeechTest {
     }
 
     @Test
-    fun usesTheEnglishLanguageWhenNoOfflineVoiceIsInstalled() {
-        val speech = speech(
-            Behavior.SPEAKS,
-            voices = setOf(voice("network-us", Locale.US, network = true)),
-        )
-        speech.speak("Turn left") { replies += it }
-        idle()
-        assertEquals(listOf(true), replies)
-        assertEquals(Locale.US, engines.single().chosenLanguage)
+    fun usesTheEnglishLanguageOnlyWhenItsVoiceWorksOffline() {
+        val online = voice("network-us", Locale.US, network = true)
+        for ((languageVoice, spoken) in listOf(
+            voice("default-us", Locale.US) to true,
+            online to false,
+        )) {
+            engines.clear()
+            replies.clear()
+            val speech = speech(
+                Behavior.SPEAKS,
+                Behavior.SPEAKS,
+                voices = setOf(online),
+                languageVoice = languageVoice,
+            )
+            speech.speak("Turn left") { replies += it }
+            idle()
+            assertEquals(listOf(spoken), replies)
+        }
     }
 }

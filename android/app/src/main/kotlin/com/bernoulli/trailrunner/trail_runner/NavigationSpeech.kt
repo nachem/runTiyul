@@ -206,9 +206,10 @@ class NavigationSpeech(
         ) {
             return true
         }
-        // A voice that may need a connection is better than no guidance.
+        // Guidance must not reach an online speech service, see PRIVACY.md.
         return FALLBACK_LOCALES.any {
-            speaker.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE
+            speaker.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE &&
+                speaker.voice?.isNetworkConnectionRequired == false
         }
     }
 
