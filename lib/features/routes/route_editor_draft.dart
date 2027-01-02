@@ -38,12 +38,17 @@ class RouteEditorDraft {
     this.controlIndices, [
     this.directSegments = const [],
     this.checkpointInputs,
+    this.keepsGeometry = false,
   ]);
 
   final List<LatLng> points;
   final List<int> controlIndices;
   final List<int> directSegments;
   final List<LatLng>? checkpointInputs;
+
+  /// RTE-019: true once a found route is part of this draft. Its line is then
+  /// kept as it is, and only the sections next to an edit are planned again.
+  final bool keepsGeometry;
   static const _distance = GeoDistance();
 
   List<LatLng> get controls => [
@@ -84,6 +89,44 @@ class RouteEditorDraft {
         for (final segment in replacement.directSegments)
           points.length - 1 + segment,
       ]),
+      null,
+      keepsGeometry,
+    );
+  }
+
+  /// RTE-019: adds [line] unchanged, reaching its start along mapped ways where
+  /// [router] knows them and directly otherwise.
+  RouteEditorDraft appendLine(List<LatLng> line, {TrailRouter? router}) {
+    if (line.length < 2) return this;
+    final joined = [...points];
+    final direct = [...directSegments];
+    if (points.isNotEmpty &&
+        _distance.metersBetween(points.last, line.first) > 0.01) {
+      final link = _connect(
+        [points.last, line.first],
+        router,
+        true,
+        allowDirectConnections: true,
+        fixedSnapMeters: _lineSnapMeters,
+      )!;
+      direct.addAll([
+        for (final segment in link.directSegments) points.length - 1 + segment,
+      ]);
+      joined.addAll(link.points.skip(1));
+    }
+    if (joined.isNotEmpty) joined.removeLast();
+    final offset = joined.length;
+    joined.addAll(line);
+    return RouteEditorDraft._(
+      List.unmodifiable(joined),
+      List.unmodifiable([
+        for (final index in controlIndices)
+          if (index < offset) index,
+        for (final index in routeControlIndices(line)) offset + index,
+      ]),
+      List.unmodifiable(direct),
+      null,
+      true,
     );
   }
 
@@ -130,6 +173,8 @@ class RouteEditorDraft {
           for (final segment in directSegments)
             if (segment >= offset) segment - offset,
         ]),
+        null,
+        keepsGeometry,
       );
     }
     if (control == controlIndices.length - 1) {
@@ -141,6 +186,8 @@ class RouteEditorDraft {
             (segment) => segment < controlIndices[control - 1],
           ),
         ),
+        null,
+        keepsGeometry,
       );
     }
     final replacement = _connect(
@@ -203,6 +250,7 @@ class RouteEditorDraft {
                 for (final handle in handles)
                   originalInputs![handle] ?? updated[handle],
               ]),
+        keepsGeometry,
       ),
       control: handles.indexOf(index),
     );
@@ -235,6 +283,8 @@ class RouteEditorDraft {
         for (final segment in directSegments)
           if (segment >= end) segment + delta,
       ]),
+      null,
+      keepsGeometry,
     );
   }
 
@@ -245,7 +295,9 @@ class RouteEditorDraft {
     bool followTrails, {
     int? movableGoal,
     bool allowDirectConnections = false,
+    double? fixedSnapMeters,
   }) {
+    final fixedLimit = fixedSnapMeters ?? (keepsGeometry ? _lineSnapMeters : 2);
     if (!followTrails) {
       return (
         points: goals,
@@ -269,18 +321,41 @@ class RouteEditorDraft {
       goals,
       snapLimits: [
         for (var index = 0; index < goals.length; index++)
-          index == movableGoal ? 40 : 2,
+          index == movableGoal ? 40 : fixedLimit,
       ],
       allowDirectConnections: allowDirectConnections,
     );
-    return plan == null
-        ? null
-        : (
-            points: plan.points,
-            controls: plan.waypointIndices,
-            directSegments: plan.directSegments,
-          );
+    if (plan == null) return null;
+    if (movableGoal == null &&
+        plan.points.length == 2 &&
+        plan.directSegments.isNotEmpty) {
+      return (points: goals, controls: const [0, 1], directSegments: const [0]);
+    }
+    final planned = [...plan.points];
+    var controls = plan.waypointIndices;
+    var directSegments = plan.directSegments;
+    // A found route can lie a few meters beside the mapped way, so the line
+    // continues from its real end rather than from the way.
+    if (movableGoal != 0 &&
+        _distance.metersBetween(planned.first, goals.first) > 2) {
+      planned.insert(0, goals.first);
+      controls = [0, for (final index in controls.skip(1)) index + 1];
+      directSegments = [for (final segment in directSegments) segment + 1];
+    }
+    if (movableGoal != goals.length - 1 &&
+        _distance.metersBetween(planned.last, goals.last) > 2) {
+      planned.add(goals.last);
+      controls = [...controls.take(controls.length - 1), planned.length - 1];
+    }
+    return (
+      points: planned,
+      controls: controls,
+      directSegments: directSegments,
+    );
   }
+
+  /// How far a mapped way may lie from the same path in a found route.
+  static const _lineSnapMeters = 25.0;
 }
 
 List<int> routeControlIndices(

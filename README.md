@@ -44,7 +44,7 @@ activity history remain available without uploading recorded runs.
   by tapping real trails.
 - **🔎 Online route search** — find marked OpenStreetMap routes by map area or by
   place and nature-area name, see them on the map with length, type, and heights,
-  and save them for offline use.
+  and use all or part of them in your own route.
 - **⛰️ Height profiles** — see the climbs of a route before you go and of a run
   after you finish.
 - **🏃 GPS activity recording** — track distance, pace, speed, laps, and

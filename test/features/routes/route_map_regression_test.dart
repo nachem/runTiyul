@@ -13,6 +13,7 @@ import 'package:trail_runner/data/app_database.dart';
 import 'package:trail_runner/data/app_repository.dart';
 import 'package:trail_runner/features/map/trail_map.dart';
 import 'package:trail_runner/features/recording/record_screen.dart';
+import 'package:trail_runner/features/routes/route_planner_screen.dart';
 import 'package:trail_runner/features/routes/routes_screen.dart';
 import 'package:trail_runner/core/geo/geo_bounds.dart';
 import 'package:trail_runner/models/run_activity.dart';
@@ -240,7 +241,7 @@ void main() {
       planningStore.mapTileMode = MapTileMode.offline;
       planningStore.vectorSourceUrl = 'https://example.invalid/planet';
       await tester.pumpWidget(
-        MaterialApp(home: ManualRouteEditor(store: planningStore)),
+        MaterialApp(home: RoutePlannerScreen(store: planningStore)),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Follow trails'));
@@ -294,7 +295,7 @@ void main() {
       planningStore.mapTileMode = MapTileMode.offline;
       planningStore.vectorSourceUrl = 'https://example.invalid/planet';
       await tester.pumpWidget(
-        MaterialApp(home: ManualRouteEditor(store: planningStore)),
+        MaterialApp(home: RoutePlannerScreen(store: planningStore)),
       );
       await tester.pumpAndSettle();
       TrailMap map() => tester.widget<TrailMap>(find.byType(TrailMap));
@@ -344,7 +345,7 @@ void main() {
     planningStore.mapTileMode = MapTileMode.offline;
     planningStore.vectorSourceUrl = 'https://example.invalid/planet';
     await tester.pumpWidget(
-      MaterialApp(home: ManualRouteEditor(store: planningStore)),
+      MaterialApp(home: RoutePlannerScreen(store: planningStore)),
     );
     await tester.pumpAndSettle();
     TrailMap map() => tester.widget<TrailMap>(find.byType(TrailMap));
@@ -392,14 +393,14 @@ void main() {
       store.vectorSourceUrl = 'https://example.invalid/planet';
       await tester.pumpWidget(
         MaterialApp(
-          home: ManualRouteEditor(store: store, initialRoute: route),
+          home: RoutePlannerScreen(store: store, initialRoute: route),
         ),
       );
       await tester.pumpAndSettle();
       TrailMap map() => tester.widget<TrailMap>(find.byType(TrailMap));
       expect(map().waypoints.length, 1000);
       expect(map().waypointMarkers, hasLength(2));
-      expect(find.text('2 controls'), findsOneWidget);
+      expect(find.textContaining('2 points'), findsOneWidget);
       await tester.tap(find.text('Checkpoints'));
       await tester.pumpAndSettle();
       expect(map().waypoints.length, 1000);
@@ -861,7 +862,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ManualRouteEditor(store: store, initialRoute: route),
+        home: RoutePlannerScreen(store: store, initialRoute: route),
       ),
     );
     expect(

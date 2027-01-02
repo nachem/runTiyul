@@ -70,7 +70,7 @@ when you save or preview a route, finish a run, or open its details, and never
 in Offline mode. The heights are then kept on the device, without coordinates,
 until the route or run is deleted.
 
-When you use **Find routes online**, the map area or the name you typed, with the
+When you search in **Plan route**, the map area or the name you typed, with the
 approximate map location, is sent to public OpenStreetMap search servers
 (`overpass.private.coffee`, `ovp.dresel.systems`, and
 `nominatim.openstreetmap.org`). This happens only when you search or open a
@@ -106,4 +106,4 @@ asked through the channels in [SUPPORT.md](SUPPORT.md), but personal location
 data should never be posted publicly.
 
 Material changes to this policy will be committed to the public repository with
-an updated effective date. The repository history preserves earlier versions.
+an updated effective date. The repository history preserves earlier versions.

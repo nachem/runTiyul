@@ -73,12 +73,17 @@ class OnlinePlace {
     required this.category,
     required this.address,
     required this.bounds,
+    this._point,
   });
 
   final String name;
   final String category;
   final String address;
   final GeoBounds bounds;
+  final LatLng? _point;
+
+  /// The place itself, or the middle of its area when that is all that is known.
+  LatLng get point => _point ?? bounds.center;
 }
 
 /// Searches OpenStreetMap: marked routes and their geometry through Overpass API
@@ -655,6 +660,13 @@ class OnlineRouteService {
             east: double.parse(east),
             west: double.parse(west),
           ),
+          point: switch ((item['lat'], item['lon'])) {
+            (final String lat, final String lon) => LatLng(
+              double.parse(lat),
+              double.parse(lon),
+            ),
+            _ => null,
+          },
         ),
   ];
 

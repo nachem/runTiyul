@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -20,10 +21,82 @@ import 'vector_way_overlay_controller.dart';
 
 /// A line of a found route and the color to draw it in.
 class MapRouteLine {
-  const MapRouteLine({required this.points, required this.color});
+  const MapRouteLine({
+    required this.points,
+    required this.color,
+    this.emphasized = false,
+  });
 
   final List<LatLng> points;
   final Color color;
+
+  /// Draws the line wider, above the others.
+  final bool emphasized;
+}
+
+/// A labeled marker the user can drag.
+class MapHandle {
+  const MapHandle({
+    required this.label,
+    required this.point,
+    required this.onDrag,
+  });
+
+  final String label;
+  final LatLng point;
+
+  /// Called with the map point under the finger while dragging.
+  final ValueChanged<LatLng> onDrag;
+}
+
+class _DragHandle extends StatelessWidget {
+  const _DragHandle({super.key, required this.handle});
+
+  final MapHandle handle;
+
+  @override
+  Widget build(BuildContext context) {
+    void drag(Offset globalPosition) {
+      final map = context.findAncestorStateOfType<_TrailMapState>();
+      final box = map?.context.findRenderObject();
+      if (map == null || box is! RenderBox) return;
+      handle.onDrag(
+        map._controller.camera.screenOffsetToLatLng(
+          box.globalToLocal(globalPosition),
+        ),
+      );
+    }
+
+    // Claims the touch at once, because the map would otherwise pan instead.
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        EagerGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+              EagerGestureRecognizer.new,
+              (_) {},
+            ),
+      },
+      child: Listener(
+        onPointerMove: (event) => drag(event.position),
+        child: Center(
+          child: CircleAvatar(
+            radius: 17,
+            backgroundColor: Colors.white,
+            child: CircleAvatar(
+              radius: 15,
+              backgroundColor: Colors.deepOrange.shade800,
+              foregroundColor: Colors.white,
+              child: Text(
+                handle.label,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class TrailMap extends StatefulWidget {
@@ -43,7 +116,8 @@ class TrailMap extends StatefulWidget {
     this.highlightedWaypoint,
     this.trailOverlay = const [],
     this.foundRoutes = const [],
-    this.focusBounds,
+    this.handles = const [],
+    this.frame,
     this.waypointMarkers,
     this.onWaypointTap,
     this.onVisibleBoundsChanged,
@@ -91,9 +165,11 @@ class TrailMap extends StatefulWidget {
   /// Routes found by a search, drawn at every zoom in their own colors.
   final List<MapRouteLine> foundRoutes;
 
-  /// An area to frame like other content when [autoFit] is on, without drawing
-  /// its outline.
-  final GeoBounds? focusBounds;
+  final List<MapHandle> handles;
+
+  /// An area to bring into view. The camera moves each time a new object is
+  /// passed, also when [autoFit] is off.
+  final GeoBounds? frame;
 
   /// When set, these are shown as the numbered markers instead of [waypoints],
   /// so the route line and its editable anchors can differ.
@@ -237,6 +313,12 @@ class _TrailMapState extends State<TrailMap> {
       });
     }
     _maybeAutoFit();
+    if (widget.frame case final frame?
+        when !identical(frame, oldWidget.frame)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showFrame(frame);
+      });
+    }
     if (_vectorOverlay.enabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _refreshVectorOverlay();
@@ -301,7 +383,6 @@ class _TrailMapState extends State<TrailMap> {
       _routePoints.isNotEmpty ||
       widget.track.isNotEmpty ||
       widget.waypoints.isNotEmpty ||
-      widget.focusBounds != null ||
       (widget.selection != null && !widget.selection!.crossesAntimeridian);
 
   /// A stable fingerprint of the primary content so auto-fit only re-runs when
@@ -319,7 +400,6 @@ class _TrailMapState extends State<TrailMap> {
           : '${selection.north},${selection.south},'
                 '${selection.east},${selection.west}',
       widget.store.focusedOfflineArea?.id ?? '',
-      widget.focusBounds ?? '',
     ].join('|');
   }
 
@@ -554,8 +634,7 @@ class _TrailMapState extends State<TrailMap> {
       if (includeLocation && widget.store.currentLocation != null)
         widget.store.currentLocation!,
     ];
-    for (final box in [widget.selection, widget.focusBounds]) {
-      if (box == null || box.crossesAntimeridian) continue;
+    if (widget.selection case final box? when !box.crossesAntimeridian) {
       points.addAll([LatLng(box.north, box.west), LatLng(box.south, box.east)]);
     }
     return points;
@@ -568,6 +647,24 @@ class _TrailMapState extends State<TrailMap> {
     _controller.move(
       LatLngBounds.fromPoints(points).center,
       _controller.camera.zoom,
+    );
+  }
+
+  void _showFrame(GeoBounds frame) {
+    if (frame.crossesAntimeridian) return;
+    _userInteracted = true;
+    _controller.fitCamera(
+      CameraFit.coordinates(
+        coordinates: [
+          LatLng(frame.north, frame.west),
+          LatLng(frame.south, frame.east),
+        ],
+        // Keeps the ends clear of the buttons on both sides.
+        padding: widget.showControls
+            ? const EdgeInsets.fromLTRB(72, 40, 104, 40)
+            : const EdgeInsets.all(40),
+        maxZoom: 16,
+      ),
     );
   }
 
@@ -826,12 +923,14 @@ class _TrailMapState extends State<TrailMap> {
                     Polyline(
                       points: renderPoints(line.points),
                       color: line.color,
-                      strokeWidth: _cameraZoom < 12
-                          ? 2.5
-                          : _cameraZoom < 14
-                          ? 3
-                          : 4,
-                      borderColor: Colors.white,
+                      strokeWidth:
+                          (_cameraZoom < 12
+                              ? 2.5
+                              : _cameraZoom < 14
+                              ? 3
+                              : 4) +
+                          (line.emphasized ? 3 : 0),
+                      borderColor: Colors.white.withValues(alpha: line.color.a),
                       borderStrokeWidth: _cameraZoom < 12 ? 0.75 : 1.5,
                     ),
                 ],
@@ -918,6 +1017,21 @@ class _TrailMapState extends State<TrailMap> {
                               : Theme.of(context).colorScheme.onPrimary,
                           child: Text('${i + 1}'),
                         ),
+                      ),
+                    ),
+                ],
+              ),
+            if (widget.handles.isNotEmpty)
+              MarkerLayer(
+                markers: [
+                  for (final handle in widget.handles)
+                    Marker(
+                      point: handle.point,
+                      width: 48,
+                      height: 48,
+                      child: _DragHandle(
+                        key: ValueKey('map-handle-${handle.label}'),
+                        handle: handle,
                       ),
                     ),
                 ],
