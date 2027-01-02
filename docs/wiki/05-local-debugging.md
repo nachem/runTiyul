@@ -219,7 +219,8 @@ Physical-device verification must cover:
    and confirm the apex prompt completes without a missed-waypoint warning.
 9. Toggle Follow position and **North up** / **Running direction** while moving.
    Confirm reliable course changes rotate smoothly, a pan disables Follow only,
-   and orientation remains selected.
+   and orientation remains selected. Confirm a light touch or a pinch keeps
+   Follow on, and the runner's arrow points where you run, also when walking.
 10. Screen locked and app backgrounded on Android and iOS.
 11. Missing or disabled English TTS, confirming the matching tone-pattern
   fallback.

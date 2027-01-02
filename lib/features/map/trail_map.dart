@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 
 import '../../app/app_store.dart';
 import '../../core/geo/distance.dart';
@@ -13,6 +13,7 @@ import '../../core/geo/geo_bounds.dart';
 import '../../core/geo/polyline_simplifier.dart';
 import '../../models/map_tracking.dart';
 import '../../models/offline_area.dart';
+import '../../models/run_activity.dart';
 import '../../models/trail_route.dart';
 import '../../services/map_provider.dart';
 import '../../services/tile_store.dart';
@@ -227,6 +228,14 @@ class _TrailMapState extends State<TrailMap> {
   MapOrientationMode? _lastOrientationMode;
   bool _followCancellationPending = false;
 
+  /// The map center when a one-finger pan started, until the pan is long enough
+  /// to stop following.
+  LatLng? _panStart;
+
+  /// How far a pan must move the map to stop following. Shorter moves are
+  /// accidental touches, or the first finger of a pinch.
+  static const double _stopFollowingPixels = 32;
+
   /// Neighborhood-level zoom used when the map opens centered on the runner's
   /// current position.
   static const double _locationZoom = 15;
@@ -361,12 +370,14 @@ class _TrailMapState extends State<TrailMap> {
     _lastOrientationMode = widget.orientationMode;
   }
 
-  void _syncTrackingCamera({bool? followCurrentLocation}) {
+  bool get _isFollowing =>
+      widget.followCurrentLocation == true && !_followCancellationPending;
+
+  void _syncTrackingCamera() {
     if (!_hasTrackingControls) return;
     final camera = _controller.camera;
     final location = widget.store.currentLocation;
-    final shouldFollow =
-        followCurrentLocation ?? widget.followCurrentLocation == true;
+    final shouldFollow = _isFollowing && _panStart == null;
     final center = shouldFollow && location != null ? location : camera.center;
     final rotation = widget.orientationMode == MapOrientationMode.courseUp
         ? mapRotationForCourse(widget.courseDegrees)
@@ -523,21 +534,49 @@ class _TrailMapState extends State<TrailMap> {
 
   void _handleMapEvent(MapEvent event) {
     if (!_hasTrackingControls) return;
-    final stopFollowing = mapEventStopsLocationFollow(event.source);
-    if (stopFollowing && widget.followCurrentLocation == true) {
-      _followCancellationPending = true;
-      widget.onFollowCurrentLocationChanged?.call(false);
+    if (event is MapEventMoveStart &&
+        event.source == MapEventSource.dragStart) {
+      _panStart = event.camera.center;
+    } else if (event is MapEventMove && event.source == MapEventSource.onDrag) {
+      final start = _panStart;
+      if (start != null &&
+          (event.camera.latLngToScreenOffset(start) -
+                      event.camera.nonRotatedSize.center(Offset.zero))
+                  .distance >
+              _stopFollowingPixels) {
+        _stopFollowing();
+      }
     }
     if (event is MapEventMoveEnd ||
         event is MapEventRotateEnd ||
+        event is MapEventFlingAnimationEnd ||
         event is MapEventDoubleTapZoomEnd) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _syncTrackingCamera(
-            followCurrentLocation: _followCancellationPending ? false : null,
-          );
-        }
-      });
+      _panStart = null;
+      // Ending a gesture may not draw a frame by itself.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted) _syncTrackingCamera();
+        })
+        ..ensureVisualUpdate();
+    }
+  }
+
+  void _stopFollowing() {
+    _panStart = null;
+    if (!_hasTrackingControls || !_isFollowing) return;
+    _followCancellationPending = true;
+    widget.onFollowCurrentLocationChanged!(false);
+  }
+
+  void _setFollowing(bool value) {
+    if (!value) return _stopFollowing();
+    _userInteracted = true;
+    widget.onFollowCurrentLocationChanged!(true);
+    // Only a run in progress receives positions by itself.
+    final store = widget.store;
+    if (store.currentLocation == null ||
+        store.activeActivity?.status != ActivityStatus.recording) {
+      unawaited(store.locate());
     }
   }
 
@@ -611,6 +650,7 @@ class _TrailMapState extends State<TrailMap> {
     final focusedArea = widget.store.focusedOfflineArea;
     final areas = focusedArea == null ? _completedOfflineAreas : [focusedArea];
     if (areas.isEmpty) return;
+    if (_isFollowing && widget.store.currentLocation != null) return;
     _controller.fitCamera(
       CameraFit.coordinates(
         coordinates: [
@@ -1086,16 +1126,10 @@ class _TrailMapState extends State<TrailMap> {
                 markers: [
                   Marker(
                     point: widget.store.currentLocation!,
-                    width: 28,
-                    height: 28,
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.blue,
-                        shape: BoxShape.circle,
-                        border: Border.fromBorderSide(
-                          BorderSide(color: Colors.white, width: 4),
-                        ),
-                      ),
+                    width: _RunnerMarker._size,
+                    height: _RunnerMarker._size,
+                    child: _RunnerMarker(
+                      courseDegrees: widget.store.currentCourseDegrees,
                     ),
                   ),
                 ],
@@ -1194,16 +1228,21 @@ class _TrailMapState extends State<TrailMap> {
                   onModeSelected: (mode) => unawaited(_selectTileMode(mode)),
                   onZoomIn: _cameraZoom >= 19 ? null : () => _zoomBy(1),
                   onZoomOut: _cameraZoom <= 1 ? null : () => _zoomBy(-1),
-                  onCenterContent: _centerContent,
+                  onCenterContent: () {
+                    _stopFollowing();
+                    _centerContent();
+                  },
                   onFitContent: () {
+                    _stopFollowing();
                     _userInteracted = true;
                     _fitContent();
                   },
                   onCurrentLocation: _centerOnCurrentLocation,
                   followingCurrentLocation: widget.followCurrentLocation,
                   orientationMode: widget.orientationMode,
-                  onFollowCurrentLocationChanged:
-                      widget.onFollowCurrentLocationChanged,
+                  onFollowCurrentLocationChanged: _hasTrackingControls
+                      ? _setFollowing
+                      : null,
                   onOrientationModeChanged: widget.onOrientationModeChanged,
                 ),
               ),
@@ -1241,8 +1280,74 @@ class _TrailMapState extends State<TrailMap> {
   }
 }
 
-bool mapEventStopsLocationFollow(MapEventSource source) =>
-    source == MapEventSource.dragStart;
+/// The runner's position: an arrow in the running direction, or a dot while the
+/// direction is not known.
+class _RunnerMarker extends StatelessWidget {
+  const _RunnerMarker({required this.courseDegrees});
+
+  final double? courseDegrees;
+
+  @override
+  Widget build(BuildContext context) {
+    final course = courseDegrees;
+    if (course == null || !course.isFinite) {
+      return const Center(
+        child: SizedBox.square(
+          key: ValueKey('runner-position'),
+          dimension: 28,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.blue,
+              shape: BoxShape.circle,
+              border: Border.fromBorderSide(
+                BorderSide(color: Colors.white, width: 4),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    // The marker turns with the map, so this is the angle from north.
+    return Transform.rotate(
+      angle: course * math.pi / 180,
+      child: const CustomPaint(
+        key: ValueKey('runner-direction'),
+        size: Size.square(_size),
+        painter: _RunnerArrowPainter(),
+      ),
+    );
+  }
+
+  static const double _size = 44;
+}
+
+class _RunnerArrowPainter extends CustomPainter {
+  const _RunnerArrowPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final arrow = Path()
+      ..moveTo(size.width * 0.5, size.height * 0.08)
+      ..lineTo(size.width * 0.84, size.height * 0.86)
+      ..lineTo(size.width * 0.5, size.height * 0.68)
+      ..lineTo(size.width * 0.16, size.height * 0.86)
+      ..close();
+    canvas
+      ..drawShadow(arrow, Colors.black, 3, true)
+      ..drawPath(
+        arrow,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = 7,
+      )
+      ..drawPath(arrow, Paint()..color = Colors.blue.shade700);
+  }
+
+  @override
+  bool shouldRepaint(_RunnerArrowPainter oldDelegate) => false;
+}
 
 class TrailMapControls extends StatelessWidget {
   const TrailMapControls({
@@ -1395,6 +1500,32 @@ class TrailMapControls extends StatelessWidget {
             ),
           ),
           const Divider(height: 1),
+          // Following replaces centering once: two location buttons that look
+          // alike hid whether the map keeps following. It comes first because the
+          // small recording map shows only the top buttons without scrolling.
+          if (followingCurrentLocation case final following?
+              when onFollowCurrentLocationChanged != null)
+            IconButton(
+              onPressed: () => onFollowCurrentLocationChanged!(!following),
+              isSelected: following,
+              style: following
+                  ? IconButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                    )
+                  : null,
+              tooltip: following
+                  ? 'Stop following current position'
+                  : 'Follow current position',
+              selectedIcon: const Icon(Icons.gps_fixed),
+              icon: const Icon(Icons.location_searching),
+            )
+          else
+            IconButton(
+              onPressed: onCurrentLocation,
+              tooltip: 'Center on current location',
+              icon: const Icon(Icons.my_location),
+            ),
           IconButton(
             onPressed: onZoomIn,
             tooltip: 'Zoom in',
@@ -1427,29 +1558,10 @@ class TrailMapControls extends StatelessWidget {
               icon: const Icon(Icons.center_focus_strong),
             ),
           IconButton(
-            onPressed: onCurrentLocation,
-            tooltip: 'Center on current location',
-            icon: const Icon(Icons.my_location),
-          ),
-          IconButton(
             onPressed: onFitContent,
             tooltip: 'Fit route and content (adjust zoom)',
             icon: const Icon(Icons.zoom_out_map),
           ),
-          if (followingCurrentLocation != null &&
-              onFollowCurrentLocationChanged != null) ...[
-            const Divider(height: 1),
-            IconButton(
-              onPressed: () =>
-                  onFollowCurrentLocationChanged!(!followingCurrentLocation!),
-              isSelected: followingCurrentLocation,
-              tooltip: followingCurrentLocation!
-                  ? 'Stop following current position'
-                  : 'Follow current position',
-              selectedIcon: const Icon(Icons.gps_fixed),
-              icon: const Icon(Icons.location_searching),
-            ),
-          ],
           if (orientationMode != null && onOrientationModeChanged != null)
             PopupMenuButton<MapOrientationMode>(
               initialValue: orientationMode,

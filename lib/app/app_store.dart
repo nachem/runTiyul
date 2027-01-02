@@ -984,9 +984,10 @@ class AppStore extends ChangeNotifier {
 
   Future<void> setRecordingMapFollow(bool value) async {
     try {
-      await repository.saveSetting(_recordingMapFollowSetting, '$value');
+      // The map reacts at once; saving can wait behind the run's own writes.
       recordingMapFollow = value;
       notifyListeners();
+      await repository.saveSetting(_recordingMapFollowSetting, '$value');
     } on Object catch (error) {
       _setError('Could not save map following: $error');
     }
@@ -1558,7 +1559,10 @@ class AppStore extends ChangeNotifier {
         : previous != null && addedDistance >= 5
         ? _distance.bearingDegrees(previous.latLng, sample.latLng)
         : null;
-    if (movingCourse != null) currentCourseDegrees = movingCourse;
+    currentCourseDegrees =
+        movingCourse ??
+        _recentCourse(activity.samples, sample) ??
+        currentCourseDegrees;
     _updateNavigation(
       sample.latLng,
       headingDegrees: movingCourse,
@@ -1574,6 +1578,21 @@ class AppStore extends ChangeNotifier {
         'Recording was paused because a sample could not be saved: $error',
       );
     }
+  }
+
+  /// The direction of the last few seconds of movement. Single steps of a walk
+  /// are too short to give one when the phone reports no reliable heading.
+  double? _recentCourse(List<ActivitySample> samples, ActivitySample latest) {
+    for (final sample in samples.reversed) {
+      if (latest.recordedAt.difference(sample.recordedAt) >
+          const Duration(seconds: 10)) {
+        return null;
+      }
+      if (_distance.metersBetween(sample.latLng, latest.latLng) >= 5) {
+        return _distance.bearingDegrees(sample.latLng, latest.latLng);
+      }
+    }
+    return null;
   }
 
   void _replaceActivity(RunActivity activity, {bool persist = true}) {
